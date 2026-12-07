@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import AccountPage from './AccountPage'
+import ApiKeysPage from './ApiKeysPage'
 import { project } from './project'
 import StateMachinePage from './StateMachinePage'
 import StatusPage from './StatusPage'
@@ -7,6 +9,8 @@ import StatusPage from './StatusPage'
 const PAGES = [
   { id: 'status', label: 'System status', render: () => <StatusPage /> },
   { id: 'states', label: 'Payment states', render: () => <StateMachinePage /> },
+  { id: 'account', label: 'Account', render: () => <AccountPage /> },
+  { id: 'keys', label: 'API keys', render: () => <ApiKeysPage /> },
 ]
 
 // The current screen lives in the URL hash (#states), so reload and the back

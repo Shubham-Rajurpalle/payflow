@@ -7,9 +7,9 @@ Last updated: 2026-12-07
 | Phase | Title | Status | Learning note |
 |---|---|---|---|
 | 0 | Project setup | Done | [00-setup.md](learning/00-setup.md) |
-| 1 | Domain model, schema and the state machine | **Done**, waiting for review | [01-domain-model.md](learning/01-domain-model.md) |
-| 2 | Authentication and authorization | Next | |
-| 3 | Payments API and the fake acquirer | | |
+| 1 | Domain model, schema and the state machine | Done | [01-domain-model.md](learning/01-domain-model.md) |
+| 2 | Authentication and authorization | Done | [02-auth.md](learning/02-auth.md) |
+| 3 | Payments API and the fake acquirer | Next | |
 | 4 | Idempotency | | |
 | 5 | Locking and concurrency | | |
 | 6 | Transactional outbox and Kafka | | |
@@ -20,7 +20,7 @@ Last updated: 2026-12-07
 | 11 | Settlement and reconciliation | | |
 | 12 | Audit log and disputes | | |
 | 13 | Observability | | |
-| 14 | Merchant dashboard | Started early (status page, payment-states screen) | |
+| 14 | Merchant dashboard | Started early (status, payment states, login/signup, API keys) | |
 | 15 | API docs and the demo | | |
 | 16 | Load test | | |
 | 17 | Deployment | | |
@@ -45,6 +45,16 @@ Last updated: 2026-12-07
 | Repository tests with Testcontainers | Yes: 10 tests in `PaymentRepositoryTests` on PostgreSQL 18 |
 | `./mvnw verify` green | Yes: 285 tests |
 
+## Phase 2 acceptance
+
+| Criterion | Result |
+|---|---|
+| 401 for no token / an invalid token | Yes: `SecurityTests` (none, garbage, forged signature, expired), as ProblemDetail JSON |
+| 404 for another merchant's payment | Yes: `PaymentOwnershipTests` (and the body is identical to a missing payment) |
+| Refresh rotation: an old refresh token is rejected | Yes: `AuthFlowTests`, plus reuse revokes the whole session and a 10-thread race lets exactly one through |
+| A revoked API key is rejected | Yes: `ApiKeyTests` |
+| `./mvnw verify` green | Yes: 331 tests |
+
 ## Versions in use
 
 Spring Boot 4.2.0 · Spring Framework 7.1.0 · Spring Security 7.2.0 · Hibernate 7.4.15 · Jackson 3.1.8 · Liquibase 5.0.4 · Spring Kafka 4.2.0 (kafka-clients 4.4.0) · Lettuce 7.8.0 · PostgreSQL driver 42.7.14 · springdoc-openapi 3.2.1 · Testcontainers 2.0.5 · JUnit 6.1.3 · Lombok 1.18.48 · React 19.3 · Vite 8.4 · TypeScript 7.0
@@ -60,6 +70,20 @@ Spring Boot 4.2.0 · Spring Framework 7.1.0 · Spring Security 7.2.0 · Hibernat
 2. **`REFUNDED` does not lead to `SETTLED`.** The plan's diagram can be read as allowing it. To revisit in Phase 11.
 3. **`markRefundInitiated()` was added** to the six verbs in the plan. Verbs for `SETTLED` and the dispute states arrive in Phases 11 and 12; `CAPTURE_PENDING` / `PENDING_CONFIRMATION` states arrive in Phases 3 and 9.
 4. **`GET /api/v1/payment-states` is public** (the state machine as JSON; it feeds the dashboard screen).
+
+## Working mode (changed 2026-12-07)
+
+Shubham asked for all phases to be built back to back without stopping for review, stopping only if something would cost real money. So the "stop after each phase" rule in CLAUDE.md is not applied; each learning note ends with a "Check yourself" section holding the five questions instead.
+
+## Decisions made in Phase 2 where the plan was unclear (say if you disagree)
+
+- JWT library: Spring Security's own `spring-security-oauth2-jose` (Nimbus) instead of the reference's JJWT.
+- Refresh tokens also detect reuse (a used token presented again revokes the whole session). The plan only asked for rotation.
+- API keys cannot create, list or revoke API keys; only a dashboard login can.
+- API-key secrets are stored as SHA-256 and looked up by that hash (migration 006 adds the unique index). The reference compared with BCrypt on every request.
+- A minimal `GET /api/v1/payments/{id}` was added now, because the acceptance test "404 for another merchant's payment" needs an endpoint. Phase 3 builds the rest.
+- The dashboard keeps the refresh token in `localStorage` (reasons in `dashboard/src/session.ts` and ADR 003).
+- Left for later: login rate limiting (Phase 8), refresh-token cleanup job (Phase 11), Redis cache for API-key lookups (Phase 8).
 
 ## Open questions for Shubham
 

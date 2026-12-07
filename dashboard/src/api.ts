@@ -1,5 +1,12 @@
-// Typed wrappers around the public backend endpoints.
-// Paths are relative: in dev Vite proxies them to the backend (see vite.config.ts).
+// Typed wrappers around the backend endpoints.
+//
+// In dev the paths are relative and Vite proxies them to the backend (see
+// vite.config.ts), so the browser sees one origin and CORS is not involved.
+// A deployed dashboard sets VITE_API_URL to the API's address instead.
+
+import { clearSession, getAccessToken, getRefreshToken, saveSession } from './session'
+
+const API_URL: string = import.meta.env.VITE_API_URL ?? ''
 
 export type HealthStatus = 'UP' | 'DOWN' | 'OUT_OF_SERVICE' | 'UNKNOWN'
 
@@ -21,22 +28,161 @@ export interface Meta {
   serverTime: string
 }
 
-async function getJson<T>(path: string, acceptStatuses: number[] = []): Promise<T> {
-  const response = await fetch(path, { headers: { Accept: 'application/json' } })
-  // Actuator answers 503 with a normal JSON body when a component is DOWN,
-  // so that status is still a readable answer, not a failure to reach the app.
-  if (!response.ok && !acceptStatuses.includes(response.status)) {
-    throw new Error(`${path} answered ${response.status}`)
-  }
-  return (await response.json()) as T
-}
-
 export interface PaymentState {
   status: string
   terminal: boolean
   next: string[]
 }
 
-export const fetchHealth = () => getJson<Health>('/actuator/health', [503])
-export const fetchMeta = () => getJson<Meta>('/api/v1/meta')
-export const fetchPaymentStates = () => getJson<PaymentState[]>('/api/v1/payment-states')
+export interface Tokens {
+  accessToken: string
+  tokenType: string
+  expiresIn: number
+  refreshToken: string
+}
+
+export interface Merchant {
+  id: string
+  email: string
+  businessName: string
+  status: string
+  createdAt: string
+}
+
+export interface ApiKey {
+  id: string
+  keyId: string
+  name: string
+  createdAt: string
+  lastUsedAt: string | null
+  revokedAt: string | null
+}
+
+export interface CreatedApiKey {
+  id: string
+  keyId: string
+  name: string
+  secret: string
+  createdAt: string
+}
+
+/** The backend's error body (RFC 9457 problem details), as an exception. */
+export class ApiError extends Error {
+  readonly status: number
+  // Stable, machine-readable ("email_taken"). Branch on this, show `message` to people.
+  readonly code: string
+  readonly fieldErrors: { field: string; message: string }[]
+
+  constructor(status: number, code: string, message: string, fieldErrors: { field: string; message: string }[] = []) {
+    super(message)
+    this.status = status
+    this.code = code
+    this.fieldErrors = fieldErrors
+  }
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  try {
+    const problem = await response.json()
+    return new ApiError(
+      response.status,
+      problem.code ?? 'error',
+      problem.detail ?? `Request failed (${response.status})`,
+      problem.errors ?? [],
+    )
+  } catch {
+    return new ApiError(response.status, 'error', `Request failed (${response.status})`)
+  }
+}
+
+interface Options {
+  method?: string
+  body?: unknown
+  // Send the access token (and refresh it when needed). False for public endpoints.
+  auth?: boolean
+  // Statuses that still carry a normal JSON body.
+  acceptStatuses?: number[]
+}
+
+function send(path: string, { method = 'GET', body, auth = false }: Options): Promise<Response> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const token = getAccessToken()
+  if (auth && token) headers.Authorization = `Bearer ${token}`
+  return fetch(API_URL + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+}
+
+// One refresh at a time. A refresh token works exactly once, and the backend treats
+// a second use as theft and ends the session. Two components loading at the same
+// moment (or React StrictMode running an effect twice) must therefore share a single
+// refresh call instead of each sending their own.
+let refreshInFlight: Promise<boolean> | null = null
+
+function refreshSession(): Promise<boolean> {
+  refreshInFlight ??= (async () => {
+    const refreshToken = getRefreshToken()
+    if (!refreshToken) return false
+    try {
+      const response = await send('/api/v1/auth/refresh', { method: 'POST', body: { refreshToken } })
+      if (!response.ok) {
+        // 401: the session is over on the server. Anything else (a 500, say) is not
+        // a reason to throw the login away.
+        if (response.status === 401) clearSession()
+        return false
+      }
+      saveSession((await response.json()) as Tokens)
+      return true
+    } catch {
+      return false
+    } finally {
+      refreshInFlight = null
+    }
+  })()
+  return refreshInFlight
+}
+
+async function request<T>(path: string, options: Options = {}): Promise<T> {
+  // After a page reload there is a refresh token but no access token yet.
+  if (options.auth && !getAccessToken()) await refreshSession()
+
+  let response = await send(path, options)
+  // The access token expired (they last 15 minutes): get a new one and retry once.
+  if (response.status === 401 && options.auth && (await refreshSession())) {
+    response = await send(path, options)
+  }
+  if (!response.ok && !options.acceptStatuses?.includes(response.status)) {
+    throw await toApiError(response)
+  }
+  return (response.status === 204 ? undefined : await response.json()) as T
+}
+
+// Actuator answers 503 with a normal JSON body when a component is DOWN,
+// so that status is still a readable answer, not a failure to reach the app.
+export const fetchHealth = () => request<Health>('/actuator/health', { acceptStatuses: [503] })
+export const fetchMeta = () => request<Meta>('/api/v1/meta')
+export const fetchPaymentStates = () => request<PaymentState[]>('/api/v1/payment-states')
+
+export async function signup(email: string, password: string, businessName: string) {
+  saveSession(
+    await request<Tokens>('/api/v1/auth/signup', { method: 'POST', body: { email, password, businessName } }),
+  )
+}
+
+export async function login(email: string, password: string) {
+  saveSession(await request<Tokens>('/api/v1/auth/login', { method: 'POST', body: { email, password } }))
+}
+
+export async function logout() {
+  const refreshToken = getRefreshToken()
+  // Forget the tokens locally first, so the user is logged out even if the call fails.
+  clearSession()
+  if (refreshToken) {
+    await request<void>('/api/v1/auth/logout', { method: 'POST', body: { refreshToken } }).catch(() => undefined)
+  }
+}
+
+export const fetchMe = () => request<Merchant>('/api/v1/merchants/me', { auth: true })
+export const fetchApiKeys = () => request<ApiKey[]>('/api/v1/api-keys', { auth: true })
+export const createApiKey = (name: string) =>
+  request<CreatedApiKey>('/api/v1/api-keys', { method: 'POST', body: { name }, auth: true })
+export const revokeApiKey = (id: string) => request<void>(`/api/v1/api-keys/${id}`, { method: 'DELETE', auth: true })

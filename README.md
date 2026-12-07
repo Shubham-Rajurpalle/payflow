@@ -2,7 +2,7 @@
 
 A payment gateway (think Razorpay or Stripe) that merchants integrate with through a REST API. Built phase by phase as a learning and portfolio project: every decision is written down in `docs/`.
 
-**Status:** Phase 1 of 19 (domain model, schema, payment state machine) is done. See [docs/PROGRESS.md](docs/PROGRESS.md).
+**Status:** Phase 2 of 19 is done (signup/login with JWT + rotating refresh tokens, API keys, ownership checks). See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Stack
 
@@ -35,10 +35,24 @@ npm run dev
 | Dashboard | http://localhost:5173 |
 | Health | http://localhost:8080/actuator/health |
 | Payment state machine (JSON) | http://localhost:8080/api/v1/payment-states |
+| Sign up, log in, API keys | http://localhost:5173/#account and `#keys` |
 | Swagger UI | http://localhost:8080/swagger-ui |
 | Postgres | `localhost:5433`, database/user `payforge`, password `payforge_dev_pwd` |
 
 On Windows PowerShell use `.\mvnw.cmd` instead of `./mvnw`.
+
+## Try the API
+
+```bash
+# 1. Create an account (returns accessToken + refreshToken)
+curl -s -X POST localhost:8080/api/v1/auth/signup -H "Content-Type: application/json"   -d '{"email":"me@example.com","password":"a-long-password","businessName":"My Shop"}'
+
+# 2. Create an API key with the access token (the secret is shown only in this response)
+curl -s -X POST localhost:8080/api/v1/api-keys -H "Authorization: Bearer <accessToken>"   -H "Content-Type: application/json" -d '{"name":"my server"}'
+
+# 3. Call the API as a server
+curl -s localhost:8080/api/v1/merchants/me -H "Authorization: Bearer <sk_live_...>"
+```
 
 ## Test
 
