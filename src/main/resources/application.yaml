@@ -1,0 +1,52 @@
+# Shared configuration: loaded for EVERY profile.
+# A profile file (application-dev.yaml, ...) is loaded on top and wins on conflicts.
+spring:
+  application:
+    name: payforge
+  profiles:
+    # Used only when nobody set SPRING_PROFILES_ACTIVE, so `./mvnw spring-boot:run` just works.
+    # Production always sets SPRING_PROFILES_ACTIVE=prod explicitly.
+    default: dev
+  jpa:
+    # OFF on purpose. "Open session in view" keeps a DB connection for the whole HTTP
+    # request so lazy fields load in the controller. It hides N+1 queries and holds
+    # connections during slow work (like calling a bank). We load what we need in the service.
+    open-in-view: false
+    hibernate:
+      # Hibernate only CHECKS that entities match the tables. It never creates or
+      # alters them: Liquibase owns the schema. A mismatch fails startup, which is what we want.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  docker:
+    compose:
+      # Only the dev profile switches this on. Never start containers from prod or CI.
+      enabled: false
+
+server:
+  port: 8080
+  # On SIGTERM stop accepting new requests and let in-flight ones finish
+  # (a payment half-way through must not be cut off by a deploy).
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        # Allow-list. Actuator can expose env vars, heap dumps and more; never use "*".
+        include: health,info
+  endpoint:
+    health:
+      # Adds /actuator/health/liveness and /readiness for container orchestrators.
+      probes:
+        enabled: true
+      # Default: show only {"status":"UP"} to anonymous callers. dev overrides this.
+      show-details: never
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui

@@ -1,0 +1,87 @@
+# Local development services for PayForge.
+#
+# In the dev profile Spring Boot's Docker Compose support runs `docker compose up`
+# for this file when the app starts, then reads each container's image name and
+# mapped port to build the datasource / Redis / Kafka connection. So there are no
+# connection URLs for these in application-dev.yaml.
+#
+# Host ports are fixed so you can also connect with psql, redis-cli or a GUI.
+# Postgres uses 5433 because many laptops already run a local Postgres on 5432.
+# Passwords here are throwaway dev values. Production reads real ones from env vars.
+
+name: payforge
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: payforge
+      POSTGRES_USER: payforge
+      POSTGRES_PASSWORD: payforge_dev_pwd
+    ports:
+      - "5433:5432"
+    volumes:
+      # From Postgres 18 the image keeps data in a versioned sub-folder, so the
+      # volume is mounted one level higher than in older guides (/var/lib/postgresql/data).
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payforge -d payforge"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8.8-alpine
+    # AOF = append-only file: every write is logged, so data survives a restart.
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  kafka:
+    # KRaft mode: Kafka stores its own cluster metadata, no ZooKeeper container.
+    # This one node plays both roles: broker (stores messages) and controller (cluster metadata).
+    image: apache/kafka:4.4.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      # Three listeners:
+      #   HOST       - what the app on your laptop connects to (published as localhost:9092)
+      #   DOCKER     - what other containers on the compose network would use (kafka:19092)
+      #   CONTROLLER - internal KRaft traffic
+      KAFKA_LISTENERS: HOST://0.0.0.0:9092,DOCKER://0.0.0.0:19092,CONTROLLER://0.0.0.0:9093
+      # "Advertised" = the address the broker tells clients to use for all later
+      # requests. If this is wrong the first connection works and everything after fails.
+      KAFKA_ADVERTISED_LISTENERS: HOST://localhost:9092,DOCKER://kafka:19092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: HOST:PLAINTEXT,DOCKER:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: DOCKER
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      # Single node: internal topics can only have one replica.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Where messages are stored; matches the volume below so topics survive a restart.
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "9092:9092"
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 15s
+
+volumes:
+  pgdata:
+  redisdata:
+  kafkadata:

@@ -1,0 +1,6 @@
+# Liquibase master changelog: the ordered list of every schema change.
+# Liquibase records each applied changeSet in the DATABASECHANGELOG table and
+# never runs it again, so an applied changeSet must NEVER be edited: add a new one.
+#
+# Phase 0 has no tables yet. Phase 1 adds the first include here.
+databaseChangeLog: []

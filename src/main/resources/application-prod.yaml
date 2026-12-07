@@ -1,0 +1,28 @@
+# prod: every secret and address comes from environment variables. There are no
+# defaults for them, so a missing variable fails startup instead of silently
+# connecting somewhere wrong. See .env.example for the full list.
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS}
+
+# API docs are a map of the system; not published in production.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  structured:
+    format:
+      # One JSON object per log line (Elastic Common Schema) so a log system can index fields.
+      console: ecs

@@ -1,0 +1,23 @@
+# dev: your laptop. Infrastructure comes from compose.yaml.
+spring:
+  docker:
+    compose:
+      enabled: true
+      # Start the containers if they are not running, but do NOT stop them when the
+      # app stops. Restarting the app is then fast and the data stays.
+      lifecycle-management: start-only
+
+management:
+  endpoint:
+    health:
+      # Show each component (db, redis, disk) so the dashboard status page can list them.
+      show-details: always
+
+logging:
+  level:
+    com.payforge: DEBUG
+    # The SQL Hibernate runs ...
+    org.hibernate.SQL: DEBUG
+    # ... and the values bound to its "?" placeholders. This is the Hibernate 6/7
+    # category; the old org.hibernate.type.descriptor.sql from Hibernate 5 guides prints nothing.
+    org.hibernate.orm.jdbc.bind: TRACE

@@ -1,0 +1,7 @@
+# test: used by ./mvnw verify, locally and in CI.
+# There are no connection settings here on purpose: Testcontainers starts real
+# Postgres, Redis and Kafka on random ports and @ServiceConnection hands the
+# addresses to Spring (see src/test/java/com/payforge/support/TestcontainersConfiguration.java).
+logging:
+  level:
+    com.payforge: DEBUG
