@@ -2,6 +2,8 @@ package com.payforge;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,8 +27,9 @@ class PayForgeApplicationTests {
 
 	@Test
 	void contextLoads() {
-		// Passing means every bean was created and wired, Hibernate validated the
-		// (empty) schema and Liquibase ran. A broken config fails here first.
+		// Passing means every bean was created and wired, Liquibase ran, and Hibernate
+		// found every entity field in the tables it created (ddl-auto=validate). A
+		// mapping that does not match the schema fails here first.
 	}
 
 	@Test
@@ -45,10 +48,13 @@ class PayForgeApplicationTests {
 	}
 
 	@Test
-	void liquibaseHasRun() {
-		// Liquibase creates its bookkeeping table on first run even with zero changeSets.
-		Integer applied = jdbc.queryForObject("select count(*) from databasechangelog", Integer.class);
-		assertThat(applied).isZero();
+	void liquibaseAppliedTheChangeSetsInOrder() {
+		// Liquibase records every changeSet it ran. orderexecuted is the real order.
+		List<String> applied = jdbc.queryForList("select id from databasechangelog order by orderexecuted",
+				String.class);
+
+		assertThat(applied).startsWith("001-create-merchants", "002-create-api-keys", "003-create-payments",
+				"003-payments-check-constraints", "004-create-payment-status-history");
 	}
 
 }

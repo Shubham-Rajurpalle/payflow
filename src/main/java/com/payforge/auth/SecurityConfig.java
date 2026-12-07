@@ -34,7 +34,7 @@ public class SecurityConfig {
 			.authorizeHttpRequests(auth -> auth
 				// Rules are checked top to bottom; the first match wins.
 				.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
-				.requestMatchers(HttpMethod.GET, "/api/v1/meta").permitAll()
+				.requestMatchers(HttpMethod.GET, "/api/v1/meta", "/api/v1/payment-states").permitAll()
 				.requestMatchers("/swagger-ui", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
 				// Deny by default: a new endpoint is private unless someone opens it above.
 				.anyRequest().authenticated())
