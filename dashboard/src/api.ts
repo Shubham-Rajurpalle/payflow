@@ -1,4 +1,4 @@
-// Typed wrappers around the two public backend endpoints.
+// Typed wrappers around the public backend endpoints.
 // Paths are relative: in dev Vite proxies them to the backend (see vite.config.ts).
 
 export type HealthStatus = 'UP' | 'DOWN' | 'OUT_OF_SERVICE' | 'UNKNOWN'
@@ -31,5 +31,12 @@ async function getJson<T>(path: string, acceptStatuses: number[] = []): Promise<
   return (await response.json()) as T
 }
 
+export interface PaymentState {
+  status: string
+  terminal: boolean
+  next: string[]
+}
+
 export const fetchHealth = () => getJson<Health>('/actuator/health', [503])
 export const fetchMeta = () => getJson<Meta>('/api/v1/meta')
+export const fetchPaymentStates = () => getJson<PaymentState[]>('/api/v1/payment-states')

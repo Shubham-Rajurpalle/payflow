@@ -1,65 +1,31 @@
-import { useCallback, useEffect, useState } from 'react'
-import { fetchHealth, fetchMeta } from './api'
-import type { Health, HealthStatus, Meta } from './api'
+import { useEffect, useState } from 'react'
 import { project } from './project'
+import StateMachinePage from './StateMachinePage'
+import StatusPage from './StatusPage'
 
-const REFRESH_MS = 5000
+// One entry per screen. A phase that adds something visible adds a line here.
+const PAGES = [
+  { id: 'status', label: 'System status', render: () => <StatusPage /> },
+  { id: 'states', label: 'Payment states', render: () => <StateMachinePage /> },
+]
 
-type Snapshot =
-  | { state: 'loading' }
-  | { state: 'unreachable'; checkedAt: Date }
-  | { state: 'ok'; health: Health; meta: Meta; checkedAt: Date }
-
-function StatusPill({ status }: { status: HealthStatus | 'UNREACHABLE' | 'CHECKING' }) {
-  const tone = status === 'UP' ? 'good' : status === 'CHECKING' ? 'muted' : 'bad'
-  return <span className={`pill pill-${tone}`}>{status.replaceAll('_', ' ')}</span>
-}
-
-// Actuator names are technical ("db", "diskSpace"); give the common ones a readable label.
-const COMPONENT_LABELS: Record<string, string> = {
-  db: 'PostgreSQL',
-  r2dbc: 'PostgreSQL (R2DBC)',
-  redis: 'Redis',
-  diskSpace: 'Disk space',
-  livenessState: 'Liveness',
-  readinessState: 'Readiness',
-  ping: 'Ping',
-  ssl: 'SSL certificates',
-}
-
-function summarise(details?: Record<string, unknown>): string {
-  if (!details) return ''
-  const parts: string[] = []
-  if (typeof details.database === 'string') parts.push(details.database)
-  if (typeof details.version === 'string') parts.push(`v${details.version}`)
-  if (typeof details.free === 'number') parts.push(`${(details.free / 1024 ** 3).toFixed(0)} GB free`)
-  return parts.join(' · ')
+// The current screen lives in the URL hash (#states), so reload and the back
+// button work without pulling in a router library for two screens.
+function pageFromHash(): string {
+  const id = window.location.hash.replace('#', '')
+  return PAGES.some((page) => page.id === id) ? id : PAGES[0].id
 }
 
 export default function App() {
-  const [snapshot, setSnapshot] = useState<Snapshot>({ state: 'loading' })
-
-  const refresh = useCallback(async () => {
-    try {
-      const [health, meta] = await Promise.all([fetchHealth(), fetchMeta()])
-      setSnapshot({ state: 'ok', health, meta, checkedAt: new Date() })
-    } catch {
-      setSnapshot({ state: 'unreachable', checkedAt: new Date() })
-    }
-  }, [])
+  const [pageId, setPageId] = useState(pageFromHash)
 
   useEffect(() => {
-    // Defer the first check by a tick so state is only ever set from a callback.
-    const first = setTimeout(refresh, 0)
-    const timer = setInterval(refresh, REFRESH_MS)
-    return () => {
-      clearTimeout(first)
-      clearInterval(timer)
-    }
-  }, [refresh])
+    const onHashChange = () => setPageId(pageFromHash())
+    window.addEventListener('hashchange', onHashChange)
+    return () => window.removeEventListener('hashchange', onHashChange)
+  }, [])
 
-  const overall =
-    snapshot.state === 'loading' ? 'CHECKING' : snapshot.state === 'unreachable' ? 'UNREACHABLE' : snapshot.health.status
+  const page = PAGES.find((candidate) => candidate.id === pageId) ?? PAGES[0]
 
   return (
     <div className="page">
@@ -73,108 +39,20 @@ export default function App() {
         </span>
       </header>
 
-      <section className="card">
-        <div className="card-head">
-          <h2>Backend</h2>
-          <StatusPill status={overall} />
-        </div>
+      <nav className="tabs" aria-label="Screens">
+        {PAGES.map((candidate) => (
+          <a
+            key={candidate.id}
+            href={`#${candidate.id}`}
+            className={candidate.id === page.id ? 'tab tab-active' : 'tab'}
+            aria-current={candidate.id === page.id ? 'page' : undefined}
+          >
+            {candidate.label}
+          </a>
+        ))}
+      </nav>
 
-        {snapshot.state === 'loading' && <p className="muted">Checking {project.backendUrl} …</p>}
-
-        {snapshot.state === 'unreachable' && (
-          <div className="notice">
-            <p>
-              Nothing answered at <code>{project.backendUrl}</code>. Start the backend from the project folder:
-            </p>
-            <pre>{project.startCommand}</pre>
-            <p className="muted">This page retries every {REFRESH_MS / 1000} seconds.</p>
-          </div>
-        )}
-
-        {snapshot.state === 'ok' && (
-          <dl className="facts">
-            <div>
-              <dt>Application</dt>
-              <dd>{snapshot.meta.name}</dd>
-            </div>
-            <div>
-              <dt>Version</dt>
-              <dd>{snapshot.meta.version}</dd>
-            </div>
-            <div>
-              <dt>Profile</dt>
-              <dd>{snapshot.meta.activeProfiles.join(', ') || 'none'}</dd>
-            </div>
-            <div>
-              <dt>Server time (UTC)</dt>
-              <dd>{snapshot.meta.serverTime.replace('T', ' ').slice(0, 19)}</dd>
-            </div>
-          </dl>
-        )}
-
-        <div className="card-foot">
-          <span className="muted">
-            {snapshot.state !== 'loading' && `Last checked ${snapshot.checkedAt.toLocaleTimeString()}`}
-          </span>
-          <button type="button" onClick={refresh}>
-            Check now
-          </button>
-        </div>
-      </section>
-
-      {snapshot.state === 'ok' && (
-        <section className="card">
-          <div className="card-head">
-            <h2>Health components</h2>
-          </div>
-          {snapshot.health.components ? (
-            <ul className="components">
-              {Object.entries(snapshot.health.components).map(([name, component]) => (
-                <li key={name}>
-                  <span className="component-name">{COMPONENT_LABELS[name] ?? name}</span>
-                  <span className="muted component-detail">{summarise(component.details)}</span>
-                  <StatusPill status={component.status} />
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="muted">
-              The backend is not showing component details (it does only in the dev profile).
-            </p>
-          )}
-        </section>
-      )}
-
-      <section className="card">
-        <div className="card-head">
-          <h2>Try it</h2>
-        </div>
-        <ul className="links">
-          {project.links.map((link) => (
-            <li key={link.href}>
-              <a href={link.href} target="_blank" rel="noreferrer">
-                {link.label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="card">
-        <div className="card-head">
-          <h2>Build progress</h2>
-        </div>
-        <ol className="phases" start={0}>
-          {project.phases.map((title, index) => (
-            <li
-              key={title}
-              className={index < project.currentPhase ? 'done' : index === project.currentPhase ? 'current' : 'todo'}
-            >
-              {title}
-            </li>
-          ))}
-        </ol>
-      </section>
+      {page.render()}
     </div>
   )
 }

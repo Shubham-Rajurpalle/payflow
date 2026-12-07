@@ -6,11 +6,12 @@ export const project = {
   tagline: 'Payment gateway: merchant dashboard',
   backendUrl: 'http://localhost:8080',
   startCommand: './mvnw spring-boot:run',
-  currentPhase: 0,
+  currentPhase: 1,
   links: [
     { label: 'Swagger UI', href: 'http://localhost:8080/swagger-ui' },
     { label: 'Health JSON', href: '/actuator/health' },
     { label: 'Meta JSON', href: '/api/v1/meta' },
+    { label: 'Payment states JSON', href: '/api/v1/payment-states' },
   ],
   phases: [
     'Project setup',
