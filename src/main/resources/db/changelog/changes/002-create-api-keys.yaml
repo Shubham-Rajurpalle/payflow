@@ -1,0 +1,71 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-create-api-keys
+      author: payforge
+      changes:
+        - createTable:
+            tableName: api_keys
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_api_keys
+                    nullable: false
+              - column:
+                  name: merchant_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_api_keys_merchant
+                    references: merchants(id)
+              # The public part of the key (pk_live_...). Safe to show and to log.
+              - column:
+                  name: key_id
+                  type: VARCHAR(40)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_api_keys_key_id
+              # SHA-256 of the secret, as 64 hex characters. The secret itself is never stored.
+              - column:
+                  name: secret_hash
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_used_at
+                  type: TIMESTAMP WITH TIME ZONE
+              # NULL = active. A timestamp (not a boolean) also tells us WHEN it was revoked.
+              - column:
+                  name: revoked_at
+                  type: TIMESTAMP WITH TIME ZONE
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+        # PostgreSQL does NOT index foreign-key columns automatically. Without this,
+        # "all keys of merchant X" scans the whole table.
+        - createIndex:
+            indexName: idx_api_keys_merchant_id
+            tableName: api_keys
+            columns:
+              - column:
+                  name: merchant_id

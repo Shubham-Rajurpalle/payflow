@@ -1,0 +1,93 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-create-payments
+      author: payforge
+      changes:
+        - createTable:
+            tableName: payments
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_payments
+                    nullable: false
+              - column:
+                  name: merchant_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_payments_merchant
+                    references: merchants(id)
+              # Money is a whole number of paise (1 rupee = 100 paise). BIGINT, never a
+              # floating-point type: 0.1 + 0.2 is not 0.3 in binary floating point.
+              - column:
+                  name: amount_paise
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              # ISO 4217 code: always exactly three letters, so a fixed-width CHAR(3).
+              - column:
+                  name: currency
+                  type: CHAR(3)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: VARCHAR(32)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: description
+                  type: VARCHAR(255)
+              # The bank's reference for this payment, used later to query or refund it.
+              - column:
+                  name: acquirer_ref
+                  type: VARCHAR(100)
+              - column:
+                  name: failure_reason
+                  type: VARCHAR(255)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+        # One index for two jobs: it covers the foreign key, and because UUIDv7 ids
+        # sort by creation time, "this merchant's payments, newest first, page by
+        # page" reads straight from it (Phase 3).
+        - createIndex:
+            indexName: idx_payments_merchant_id_id
+            tableName: payments
+            columns:
+              - column:
+                  name: merchant_id
+              - column:
+                  name: id
+
+  # CHECK constraints are the last line of defence: even a bug, a script or a manual
+  # UPDATE cannot store an impossible value. (Liquibase's dedicated check-constraint
+  # change is a paid feature, so plain SQL is used, with an explicit rollback.)
+  - changeSet:
+      id: 003-payments-check-constraints
+      author: payforge
+      changes:
+        - sql:
+            sql: ALTER TABLE payments ADD CONSTRAINT ck_payments_amount_positive CHECK (amount_paise > 0)
+        - sql:
+            sql: ALTER TABLE payments ADD CONSTRAINT ck_payments_currency_format CHECK (currency ~ '^[A-Z]{3}$')
+      rollback:
+        - sql:
+            sql: ALTER TABLE payments DROP CONSTRAINT ck_payments_currency_format
+        - sql:
+            sql: ALTER TABLE payments DROP CONSTRAINT ck_payments_amount_positive

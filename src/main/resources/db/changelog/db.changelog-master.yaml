@@ -1,6 +1,22 @@
 # Liquibase master changelog: the ordered list of every schema change.
-# Liquibase records each applied changeSet in the DATABASECHANGELOG table and
-# never runs it again, so an applied changeSet must NEVER be edited: add a new one.
 #
-# Phase 0 has no tables yet. Phase 1 adds the first include here.
-databaseChangeLog: []
+# Liquibase records each applied changeSet (id + author + file) with a checksum in
+# the DATABASECHANGELOG table and never runs it again. So an applied changeSet must
+# NEVER be edited: the checksum would no longer match and startup would fail.
+# To change the schema, add a new file and a new line at the END of this list.
+#
+# Files are listed one by one (not "includeAll") so the order is visible and
+# reviewable right here instead of depending on file names.
+databaseChangeLog:
+  - include:
+      file: changes/001-create-merchants.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/002-create-api-keys.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/003-create-payments.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/004-create-payment-status-history.yaml
+      relativeToChangelogFile: true
