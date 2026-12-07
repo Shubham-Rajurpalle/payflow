@@ -74,7 +74,8 @@
 			<scope>runtime</scope>
 		</dependency>
 		<!-- Starts compose.yaml for us in the dev profile and wires the connection details.
-		     optional = it is not packaged into the production jar. -->
+		     optional = projects depending on this one do not inherit it. The Boot Maven
+		     plugin also leaves this module out of the production jar. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-docker-compose</artifactId>

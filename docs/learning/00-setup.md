@@ -102,7 +102,7 @@ Browser (localhost:5173)
 | Starter (`spring-boot-starter-*`) | A dependency that pulls in a tested set of libraries plus the auto-configuration for them. |
 | `<scope>runtime</scope>` | Needed to run, not to compile (the Postgres driver: our code only uses the JDBC interfaces). |
 | `<scope>test</scope>` | Only on the test classpath; never in the production jar. |
-| `<optional>true</optional>` | Not passed on to projects that depend on this one, and for Boot dev tools, not packaged in the jar (Docker Compose support, Lombok). |
+| `<optional>true</optional>` | Not passed on to projects that depend on this one. (Separately, the Boot Maven plugin leaves the Docker Compose module and Lombok out of the production jar.) |
 | `spring-boot-maven-plugin` | Builds the runnable fat jar; `spring-boot:run`; the `build-info` goal writes the version file the meta endpoint reads. |
 | `annotationProcessorPaths` | Tells `javac` to run Lombok. Listed explicitly because newer JDKs stop running processors that are merely found on the classpath. |
 | Maven wrapper (`mvnw`) | Downloads the Maven version named in `.mvn/wrapper/maven-wrapper.properties`. Everyone, including CI, builds with the same Maven, and nobody has to install it. |
