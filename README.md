@@ -2,7 +2,7 @@
 
 A payment gateway (think Razorpay or Stripe) that merchants integrate with through a REST API. Built phase by phase as a learning and portfolio project: every decision is written down in `docs/`.
 
-**Status:** Phase 0 of 19 (project setup) is done. See [docs/PROGRESS.md](docs/PROGRESS.md).
+**Status:** Phase 1 of 19 (domain model, schema, payment state machine) is done. See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Stack
 
@@ -34,6 +34,7 @@ npm run dev
 |---|---|
 | Dashboard | http://localhost:5173 |
 | Health | http://localhost:8080/actuator/health |
+| Payment state machine (JSON) | http://localhost:8080/api/v1/payment-states |
 | Swagger UI | http://localhost:8080/swagger-ui |
 | Postgres | `localhost:5433`, database/user `payforge`, password `payforge_dev_pwd` |
 
