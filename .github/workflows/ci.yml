@@ -1,0 +1,57 @@
+name: CI
+
+# Run on every push to main and on every pull request, so main is always known-good.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: these jobs only read the code.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the run that is still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (./mvnw verify)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          # Caches ~/.m2 between runs, keyed on pom.xml.
+          cache: maven
+
+      # GitHub's Ubuntu runners have Docker installed, so Testcontainers starts
+      # real Postgres, Redis and Kafka here exactly as it does on a laptop.
+      - run: ./mvnw -B -ntp verify
+
+  dashboard:
+    name: Dashboard (lint + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+
+      # npm ci installs exactly what package-lock.json says (npm install may update it).
+      - run: npm ci
+      - run: npm run lint
+      # "build" runs the TypeScript compiler first, so type errors fail CI.
+      - run: npm run build
