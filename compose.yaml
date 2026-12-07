@@ -5,7 +5,8 @@
 # mapped port to build the datasource / Redis / Kafka connection. So there are no
 # connection URLs for these in application-dev.yaml.
 #
-# Host ports are fixed so you can also connect with psql, redis-cli or a GUI.
+# Host ports are fixed so you can also connect with psql, redis-cli or a GUI, and
+# bound to 127.0.0.1 so nobody else on your Wi-Fi can reach a database with a dev password.
 # Postgres uses 5433 because many laptops already run a local Postgres on 5432.
 # Passwords here are throwaway dev values. Production reads real ones from env vars.
 
@@ -19,7 +20,7 @@ services:
       POSTGRES_USER: payforge
       POSTGRES_PASSWORD: payforge_dev_pwd
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       # From Postgres 18 the image keeps data in a versioned sub-folder, so the
       # volume is mounted one level higher than in older guides (/var/lib/postgresql/data).
@@ -35,7 +36,7 @@ services:
     # AOF = append-only file: every write is logged, so data survives a restart.
     command: ["redis-server", "--appendonly", "yes"]
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redisdata:/data
     healthcheck:
@@ -71,7 +72,7 @@ services:
       # Where messages are stored; matches the volume below so topics survive a restart.
       KAFKA_LOG_DIRS: /var/lib/kafka/data
     ports:
-      - "9092:9092"
+      - "127.0.0.1:9092:9092"
     volumes:
       - kafkadata:/var/lib/kafka/data
     healthcheck:

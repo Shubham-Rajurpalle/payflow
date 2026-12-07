@@ -1,0 +1,69 @@
+# PayForge
+
+A payment gateway (think Razorpay or Stripe) that merchants integrate with through a REST API. Built phase by phase as a learning and portfolio project: every decision is written down in `docs/`.
+
+**Status:** Phase 0 of 19 (project setup) is done. See [docs/PROGRESS.md](docs/PROGRESS.md).
+
+## Stack
+
+| Layer | Choice |
+|---|---|
+| Language / build | Java 21, Maven wrapper |
+| Framework | Spring Boot 4.2 (Spring Framework 7.1, Spring Security 7.2, Hibernate 7.4, Jackson 3) |
+| Data | PostgreSQL 18, Liquibase (YAML changelogs) |
+| Cache / rate limits | Redis 8.8 |
+| Messaging | Kafka 4.4 in KRaft mode |
+| Tests | JUnit 6, AssertJ, Mockito, Testcontainers 2 |
+| Dashboard | React 19, TypeScript 7, Vite 8 |
+
+## Run it locally
+
+You need Java 21, Docker Desktop (running) and Node 20.19+.
+
+```bash
+# Backend. In the dev profile this also starts Postgres, Redis and Kafka from compose.yaml.
+./mvnw spring-boot:run
+
+# Dashboard, in a second terminal
+cd dashboard
+npm install
+npm run dev
+```
+
+| What | Where |
+|---|---|
+| Dashboard | http://localhost:5173 |
+| Health | http://localhost:8080/actuator/health |
+| Swagger UI | http://localhost:8080/swagger-ui |
+| Postgres | `localhost:5433`, database/user `payforge`, password `payforge_dev_pwd` |
+
+On Windows PowerShell use `.\mvnw.cmd` instead of `./mvnw`.
+
+## Test
+
+```bash
+./mvnw verify
+```
+
+Integration tests start real Postgres, Redis and Kafka in Docker through Testcontainers. Nothing needs to be running beforehand except Docker.
+
+## Layout
+
+```
+src/main/java/com/payforge/   one package per feature (auth, payment, webhook, ...)
+src/main/resources/           application*.yaml, Liquibase changelogs
+src/test/java/com/payforge/   tests; support/ holds the shared Testcontainers setup
+dashboard/                    React dashboard
+docs/BUILD_PLAN.md            the phases and their acceptance criteria
+docs/learning/                one note per phase: what was built, why, interview questions
+docs/adr/                     architecture decision records
+```
+
+## Documentation
+
+- [Build plan](docs/BUILD_PLAN.md)
+- [Progress](docs/PROGRESS.md)
+- [Learning notes](docs/learning/)
+- [Architecture decisions](docs/adr/)
+
+Architecture diagram, live URL and the full decision list arrive in Phase 19.
