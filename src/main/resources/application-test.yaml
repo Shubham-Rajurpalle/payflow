@@ -5,3 +5,13 @@
 logging:
   level:
     com.payforge: DEBUG
+
+payforge:
+  security:
+    jwt:
+      # Test-only key (Base64 of 48 bytes). Never used anywhere else.
+      secret: cGF5Zm9yZ2UtVEVTVC1PTkxZLWp3dC1zaWduaW5nLWtleS1ub3QtYS1zZWNyZXQh
+    # The lowest BCrypt allows. Tests hash hundreds of passwords; nobody attacks them.
+    bcrypt-strength: 4
+    allowed-origins:
+      - http://localhost:5173

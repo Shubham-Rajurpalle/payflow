@@ -21,3 +21,12 @@ logging:
     # ... and the values bound to its "?" placeholders. This is the Hibernate 6/7
     # category; the old org.hibernate.type.descriptor.sql from Hibernate 5 guides prints nothing.
     org.hibernate.orm.jdbc.bind: TRACE
+
+payforge:
+  security:
+    jwt:
+      # A fixed, public key for local development ONLY, so tokens survive a restart.
+      # It protects nothing. Production reads JWT_SECRET from the environment.
+      secret: cGF5Zm9yZ2UtREVWLU9OTFktand0LXNpZ25pbmcta2V5LW5vdC1hLXNlY3JldCEh
+    allowed-origins:
+      - http://localhost:5173

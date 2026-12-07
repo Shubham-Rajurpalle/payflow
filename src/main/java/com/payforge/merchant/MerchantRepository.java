@@ -15,4 +15,7 @@ public interface MerchantRepository extends JpaRepository<Merchant, UUID> {
 	// SELECT ... FROM merchants WHERE email = ?
 	Optional<Merchant> findByEmail(String email);
 
+	// SELECT 1 ... LIMIT 1: asks only "is there one?" without loading the row.
+	boolean existsByEmail(String email);
+
 }

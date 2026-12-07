@@ -1,0 +1,64 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-create-refresh-tokens
+      author: payforge
+      changes:
+        - createTable:
+            tableName: refresh_tokens
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_refresh_tokens
+                    nullable: false
+              - column:
+                  name: merchant_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_refresh_tokens_merchant
+                    references: merchants(id)
+              # Every login starts a new "family". Each rotation keeps the family id, so one
+              # UPDATE can kill the whole chain when a stolen token is detected.
+              - column:
+                  name: family_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+              # SHA-256 of the token, as 64 hex characters. The token itself is never stored:
+              # a leaked database dump must not contain anything that can be used to log in.
+              - column:
+                  name: token_hash
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: uq_refresh_tokens_token_hash
+              - column:
+                  name: expires_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+              # NULL = still usable. Set when the token is rotated, on logout, or when its family is killed.
+              - column:
+                  name: revoked_at
+                  type: TIMESTAMP WITH TIME ZONE
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+        - createIndex:
+            indexName: idx_refresh_tokens_family_id
+            tableName: refresh_tokens
+            columns:
+              - column:
+                  name: family_id
+        - createIndex:
+            indexName: idx_refresh_tokens_merchant_id
+            tableName: refresh_tokens
+            columns:
+              - column:
+                  name: merchant_id

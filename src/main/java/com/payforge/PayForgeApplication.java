@@ -5,6 +5,7 @@ import java.util.TimeZone;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 /**
  * Entry point. {@code @SpringBootApplication} is three annotations in one:
@@ -14,6 +15,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * why this class sits in the root package {@code com.payforge}).
  */
 @SpringBootApplication
+// Finds every @ConfigurationProperties record (SecurityProperties, ...) and turns it into a bean.
+@ConfigurationPropertiesScan
 public class PayForgeApplication {
 
 	public static void main(String[] args) {

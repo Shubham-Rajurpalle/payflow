@@ -50,3 +50,15 @@ management:
 springdoc:
   swagger-ui:
     path: /swagger-ui
+
+payforge:
+  security:
+    jwt:
+      # Short on purpose: an access token cannot be revoked, so its lifetime is the
+      # longest a stolen one stays useful. The secret is set per profile.
+      access-token-ttl: 15m
+    refresh-token-ttl: 14d
+    # BCrypt work factor: each +1 doubles the time to hash (and to brute-force) a password.
+    bcrypt-strength: 10
+    # Browser origins allowed to call the API (CORS). Empty = no cross-origin browser calls.
+    allowed-origins: []

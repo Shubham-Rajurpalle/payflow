@@ -49,11 +49,15 @@ public class Merchant extends BaseEntity {
 		if (businessName == null || businessName.isBlank()) {
 			throw new ValidationException("business name is required");
 		}
-		// One spelling per address, so the UNIQUE constraint also catches "A@x.com" vs "a@x.com".
-		this.email = email.trim().toLowerCase(Locale.ROOT);
+		this.email = normalizeEmail(email);
 		this.passwordHash = passwordHash;
 		this.businessName = businessName.trim();
 		this.status = MerchantStatus.ACTIVE;
+	}
+
+	/** One spelling per address, so the UNIQUE constraint also catches "A@x.com" vs "a@x.com". */
+	public static String normalizeEmail(String email) {
+		return email.trim().toLowerCase(Locale.ROOT);
 	}
 
 	public void suspend() {

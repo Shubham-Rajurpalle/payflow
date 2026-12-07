@@ -20,3 +20,9 @@ databaseChangeLog:
   - include:
       file: changes/004-create-payment-status-history.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/005-create-refresh-tokens.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/006-api-keys-secret-hash-unique.yaml
+      relativeToChangelogFile: true

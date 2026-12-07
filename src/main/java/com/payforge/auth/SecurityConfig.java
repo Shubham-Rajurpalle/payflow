@@ -1,31 +1,48 @@
 package com.payforge.auth;
 
+import java.time.Duration;
+import java.util.List;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * Phase 0 security: everything is locked except a short public allow-list.
- * Phase 2 adds the JWT and API-key filters to this same chain.
+ * Who may call what. One filter chain for the whole API:
+ *
+ * <pre>
+ * request -> CORS -> MerchantAuthenticationFilter (who are you?)
+ *         -> authorization rules below (may you?) -> controller
+ * </pre>
  */
 @Configuration
 public class SecurityConfig {
 
 	@Bean
-	SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+	SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwt, ApiKeyService apiKeys,
+			ProblemDetailSecurityHandlers problemHandlers) throws Exception {
 		return http
 			// CSRF attacks ride on cookies the browser attaches automatically. This API
-			// never authenticates with cookies (it will use Authorization headers, which a
-			// browser does not attach by itself), so there is nothing for CSRF to abuse.
+			// never authenticates with cookies: credentials travel in the Authorization
+			// header, which a browser does not add by itself, so there is nothing for CSRF to abuse.
 			.csrf(AbstractHttpConfigurer::disable)
+			// Uses the corsConfigurationSource bean below. Must run before authentication:
+			// the browser's "preflight" OPTIONS request carries no credentials.
+			.cors(Customizer.withDefaults())
 			// No HttpSession: every request must carry its own credentials. This is what
 			// lets us run several instances behind a load balancer with no shared session store.
 			.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -36,24 +53,68 @@ public class SecurityConfig {
 				.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
 				.requestMatchers(HttpMethod.GET, "/api/v1/meta", "/api/v1/payment-states").permitAll()
 				.requestMatchers("/swagger-ui", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
+				// You cannot be asked for a token in order to get your first token.
+				.requestMatchers(HttpMethod.POST, "/api/v1/auth/signup", "/api/v1/auth/login",
+						"/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
+				// Managing API keys needs a person logged in to the dashboard. hasRole("DASHBOARD")
+				// looks for the authority "ROLE_DASHBOARD", which only a JWT login receives.
+				.requestMatchers("/api/v1/api-keys", "/api/v1/api-keys/**").hasRole("DASHBOARD")
 				// Deny by default: a new endpoint is private unless someone opens it above.
 				.anyRequest().authenticated())
-			// Without this an anonymous request gets 403. 401 is the correct answer for
-			// "you did not prove who you are"; 403 means "I know who you are and it's a no".
-			.exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+			// 401 = "you did not prove who you are"; 403 = "I know who you are and it's a no".
+			// Both are written as ProblemDetail JSON by the same class as every other error.
+			.exceptionHandling(ex -> ex.authenticationEntryPoint(problemHandlers).accessDeniedHandler(problemHandlers))
+			// Our filter has to run before the authorization check. This Spring filter is just
+			// a well-known landmark in the chain to place it by.
+			.addFilterBefore(new MerchantAuthenticationFilter(jwt, apiKeys, problemHandlers),
+					UsernamePasswordAuthenticationFilter.class)
 			.build();
 	}
 
 	/**
-	 * Without any {@code UserDetailsService} bean, Spring Boot creates an in-memory
-	 * user called "user" and prints a random password in the log. We do not want a
-	 * surprise account, so this placeholder knows no users at all. Phase 2 replaces
-	 * it with real merchant logins.
+	 * BCrypt: deliberately slow, and each hash embeds its own random salt, so two
+	 * merchants with the same password get different hashes and a precomputed table of
+	 * hashes is useless. The work factor is configurable (low in tests).
+	 */
+	@Bean
+	PasswordEncoder passwordEncoder(SecurityProperties properties) {
+		return new BCryptPasswordEncoder(properties.bcryptStrength());
+	}
+
+	/**
+	 * CORS is the BROWSER's rule: JavaScript loaded from origin A may call origin B only
+	 * if B says so. It does not protect the API from curl or from a server (they ignore
+	 * it); it protects a logged-in user from scripts on other websites. We list exactly
+	 * the dashboard's origin. "*" would let any site's script call us.
+	 */
+	@Bean
+	CorsConfigurationSource corsConfigurationSource(SecurityProperties properties) {
+		CorsConfiguration cors = new CorsConfiguration();
+		cors.setAllowedOrigins(properties.allowedOrigins());
+		cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+		cors.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, "Idempotency-Key"));
+		// Response headers the browser may show to JavaScript (most are hidden by default).
+		cors.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER, HttpHeaders.LOCATION));
+		// We use no cookies, so the browser never needs to send "credentials" in the CORS sense.
+		cors.setAllowCredentials(false);
+		// The browser may cache the preflight answer for an hour instead of asking before every call.
+		cors.setMaxAge(Duration.ofHours(1));
+
+		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+		source.registerCorsConfiguration("/api/**", cors);
+		return source;
+	}
+
+	/**
+	 * Without any {@code UserDetailsService} bean, Spring Boot creates an in-memory user
+	 * called "user" and prints a random password in the log. We do not want a surprise
+	 * account. Logins here go through AuthService, not through Spring's username/password
+	 * machinery, so this one knows no users at all.
 	 */
 	@Bean
 	UserDetailsService userDetailsService() {
 		return username -> {
-			throw new UsernameNotFoundException("Password login is not available yet");
+			throw new UsernameNotFoundException("Not used: see AuthService");
 		};
 	}
 
