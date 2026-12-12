@@ -16,6 +16,8 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+
+import com.payforge.ratelimit.RateLimitFilterFactory;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -26,6 +28,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
  *
  * <pre>
  * request -> CORS -> MerchantAuthenticationFilter (who are you?)
+ *         -> RateLimitFilter (how fast may you go?)
  *         -> authorization rules below (may you?) -> controller
  * </pre>
  */
@@ -34,7 +37,8 @@ public class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwt, ApiKeyService apiKeys,
-			ProblemDetailSecurityHandlers problemHandlers) throws Exception {
+			ProblemDetailSecurityHandlers problemHandlers, RateLimitFilterFactory rateLimit) throws Exception {
+		MerchantAuthenticationFilter authentication = new MerchantAuthenticationFilter(jwt, apiKeys, problemHandlers);
 		return http
 			// CSRF attacks ride on cookies the browser attaches automatically. This API
 			// never authenticates with cookies: credentials travel in the Authorization
@@ -67,8 +71,9 @@ public class SecurityConfig {
 			.exceptionHandling(ex -> ex.authenticationEntryPoint(problemHandlers).accessDeniedHandler(problemHandlers))
 			// Our filter has to run before the authorization check. This Spring filter is just
 			// a well-known landmark in the chain to place it by.
-			.addFilterBefore(new MerchantAuthenticationFilter(jwt, apiKeys, problemHandlers),
-					UsernamePasswordAuthenticationFilter.class)
+			.addFilterBefore(authentication, UsernamePasswordAuthenticationFilter.class)
+			// Right after we know WHO is calling, before any work is done for them.
+			.addFilterAfter(rateLimit.create(), MerchantAuthenticationFilter.class)
 			.build();
 	}
 
@@ -95,7 +100,8 @@ public class SecurityConfig {
 		cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 		cors.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, "Idempotency-Key"));
 		// Response headers the browser may show to JavaScript (most are hidden by default).
-		cors.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER, HttpHeaders.LOCATION));
+		cors.setExposedHeaders(List.of(HttpHeaders.RETRY_AFTER, HttpHeaders.LOCATION, "RateLimit-Limit", "RateLimit-Remaining",
+				"RateLimit-Reset", "Idempotent-Replayed"));
 		// We use no cookies, so the browser never needs to send "credentials" in the CORS sense.
 		cors.setAllowCredentials(false);
 		// The browser may cache the preflight answer for an hour instead of asking before every call.

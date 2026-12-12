@@ -33,3 +33,11 @@ payforge:
     allow-loopback: true
     timeout: 1s
     retry-delays: 1h, 2h
+  ratelimit:
+    # Tests make many calls as one merchant, so STARTER and ENTERPRISE are huge; PRO is deliberately TINY:
+    # the rate-limit tests put their merchant on PRO to hit the limit.
+    plans:
+      STARTER: { capacity: 100000, refill-per-second: 100000 }
+      PRO: { capacity: 5, refill-per-second: 2 }
+      ENTERPRISE: { capacity: 100000, refill-per-second: 100000 }
+    auth-per-ip: { capacity: 5, refill-per-second: 0.0001 }

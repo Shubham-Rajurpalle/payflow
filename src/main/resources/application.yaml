@@ -1,6 +1,11 @@
 # Shared configuration: loaded for EVERY profile.
 # A profile file (application-dev.yaml, ...) is loaded on top and wins on conflicts.
 spring:
+  data:
+    redis:
+      # A dead Redis must cost a request milliseconds, not the default 60 s of waiting.
+      timeout: 250ms
+      connect-timeout: 500ms
   application:
     name: payforge
   profiles:
@@ -80,3 +85,14 @@ payforge:
     topic: payforge.payment-events
     # Wait 1 s before the 2nd try, 2 s before the 3rd, ... up to 5 minutes; 10 failures = poison.
     backoff-base: 1s
+  ratelimit:
+    # Burst size (bucket capacity) and sustained rate (tokens refilled per second), per API key.
+    plans:
+      STARTER: { capacity: 20, refill-per-second: 5 }
+      PRO: { capacity: 100, refill-per-second: 50 }
+      ENTERPRISE: { capacity: 500, refill-per-second: 250 }
+    # Login, signup and refresh: 20 attempts, then one more every 3 seconds, per IP address.
+    auth-per-ip: { capacity: 20, refill-per-second: 0.34 }
+    # Money path: keep taking payments if Redis is down. Credential endpoints: refuse (brute-force protection).
+    api-on-redis-error: OPEN
+    auth-on-redis-error: CLOSED

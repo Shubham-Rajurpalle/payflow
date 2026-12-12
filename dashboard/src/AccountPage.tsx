@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { ApiError, fetchMe, login, logout, signup } from './api'
 import type { Merchant } from './api'
 import { useLoggedIn } from './session'
+import RateLimitCard from './RateLimitCard'
 
 type Mode = 'login' | 'signup'
 
@@ -160,6 +161,7 @@ function Profile() {
           </li>
         </ul>
       </section>
+      <RateLimitCard />
     </>
   )
 }

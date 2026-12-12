@@ -57,6 +57,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 			case AcquirerDeclinedException e -> HttpStatus.UNPROCESSABLE_ENTITY;
 			case IdempotencyConflictException e -> HttpStatus.UNPROCESSABLE_ENTITY;
 			case IdempotencyInProgressException e -> HttpStatus.CONFLICT;
+			case RateLimitedException e -> HttpStatus.TOO_MANY_REQUESTS;
 			case UpstreamUnavailableException e -> HttpStatus.SERVICE_UNAVAILABLE;
 			default -> {
 				// A new DomainException subclass that nobody mapped: a bug in this class.
@@ -64,6 +65,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 				yield HttpStatus.INTERNAL_SERVER_ERROR;
 			}
 		};
+		if (ex instanceof RateLimitedException limited) {
+			return ResponseEntity.status(status)
+				.header(HttpHeaders.RETRY_AFTER, String.valueOf(limited.getRetryAfterSeconds()))
+				.body(problem(status, limited.getCode(), limited.getMessage()));
+		}
 		return respond(status, ex.getCode(), ex.getMessage());
 	}
 

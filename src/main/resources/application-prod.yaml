@@ -38,3 +38,9 @@ payforge:
     hash-secret: ${IDEMPOTENCY_HASH_SECRET}
   webhook:
     secret-key: ${WEBHOOK_SECRET_KEY}
+
+server:
+  # Behind a load balancer the TCP peer is the balancer; the real client IP is in X-Forwarded-For.
+  # "native" lets Tomcat read it, but only from trusted (private-network) proxies, so a client
+  # cannot fake its own IP to dodge the per-IP login limit.
+  forward-headers-strategy: native

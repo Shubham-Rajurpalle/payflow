@@ -1,0 +1,9 @@
+databaseChangeLog:
+  - changeSet:
+      id: 012-merchants-plan
+      author: payforge
+      changes:
+        - sql:
+            sql: >-
+              ALTER TABLE merchants ADD COLUMN plan VARCHAR(12) NOT NULL DEFAULT 'STARTER'
+              CONSTRAINT ck_merchants_plan CHECK (plan IN ('STARTER', 'PRO', 'ENTERPRISE'))

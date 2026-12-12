@@ -315,3 +315,29 @@ export const testWebhookEndpoint = (id: string) =>
 export const fetchWebhookDeliveries = () => request<WebhookDelivery[]>('/api/v1/webhook-deliveries?limit=20', { auth: true })
 export const replayWebhookDelivery = (id: string) =>
   request<WebhookDelivery>(`/api/v1/webhook-deliveries/${id}/replay`, { method: 'POST', auth: true, body: {} })
+
+export interface RateLimitProbe {
+  sent: number
+  allowed: number
+  limited: number
+  limit: string | null
+  retryAfter: string | null
+  millis: number
+}
+
+// Fires `count` requests at once and reports how many the rate limiter let through. Reads the headers
+// directly, which the normal request() helper hides.
+export async function probeRateLimit(count: number): Promise<RateLimitProbe> {
+  if (!getAccessToken()) await refreshSession()
+  const started = performance.now()
+  const responses = await Promise.all(Array.from({ length: count }, () => send('/api/v1/merchants/me', { auth: true })))
+  const limited = responses.filter((r) => r.status === 429)
+  return {
+    sent: count,
+    allowed: responses.filter((r) => r.status === 200).length,
+    limited: limited.length,
+    limit: responses[0]?.headers.get('RateLimit-Limit') ?? null,
+    retryAfter: limited[0]?.headers.get('Retry-After') ?? null,
+    millis: Math.round(performance.now() - started),
+  }
+}

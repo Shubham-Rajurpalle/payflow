@@ -41,3 +41,6 @@ databaseChangeLog:
   - include:
       file: changes/011-create-webhooks.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/012-merchants-plan.yaml
+      relativeToChangelogFile: true

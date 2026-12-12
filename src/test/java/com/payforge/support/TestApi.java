@@ -78,8 +78,33 @@ public class TestApi {
 		return id;
 	}
 
+	/**
+	 * Every call comes from a different pretend client IP. The login/signup limit is per IP, and
+	 * hundreds of tests signing up from the one address MockMvc uses by default would trip it.
+	 * Tests that need ONE address use {@link #postFromIp}.
+	 */
+	private static String randomIp() {
+		var r = java.util.concurrent.ThreadLocalRandom.current();
+		return "10." + r.nextInt(256) + "." + r.nextInt(256) + "." + (1 + r.nextInt(254));
+	}
+
+	public MvcTestResult postFromIp(String ip, String uri, String authorization, Object body) {
+		var request = mvc.post().uri(uri).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))
+			.with(r -> {
+				r.setRemoteAddr(ip);
+				return r;
+			});
+		if (authorization != null) {
+			request = request.header(HttpHeaders.AUTHORIZATION, authorization);
+		}
+		return request.exchange();
+	}
+
 	public MvcTestResult get(String uri, String authorization) {
-		var request = mvc.get().uri(uri);
+		var request = mvc.get().uri(uri).with(r -> {
+			r.setRemoteAddr(randomIp());
+			return r;
+		});
 		if (authorization != null) {
 			request = request.header(HttpHeaders.AUTHORIZATION, authorization);
 		}
@@ -94,7 +119,11 @@ public class TestApi {
 
 	/** @param idempotencyKey null sends no Idempotency-Key header at all */
 	public MvcTestResult postWithKey(String uri, String authorization, Object body, String idempotencyKey) {
-		var request = mvc.post().uri(uri).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
+		var request = mvc.post().uri(uri).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body))
+			.with(r -> {
+				r.setRemoteAddr(randomIp());
+				return r;
+			});
 		if (authorization != null) {
 			request = request.header(HttpHeaders.AUTHORIZATION, authorization);
 		}
@@ -110,7 +139,10 @@ public class TestApi {
 	}
 
 	public MvcTestResult delete(String uri, String authorization) {
-		var request = mvc.delete().uri(uri);
+		var request = mvc.delete().uri(uri).with(r -> {
+			r.setRemoteAddr(randomIp());
+			return r;
+		});
 		if (authorization != null) {
 			request = request.header(HttpHeaders.AUTHORIZATION, authorization);
 		}

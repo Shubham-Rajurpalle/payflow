@@ -14,8 +14,8 @@ Last updated: 2026-12-12
 | 5 | Concurrency control | Done | [05-concurrency.md](learning/05-concurrency.md) |
 | 6 | Transactional outbox and Kafka | Done | [06-outbox-kafka.md](learning/06-outbox-kafka.md), [ADR 005](adr/005-outbox-polling-relay.md) |
 | 7 | Webhooks | Done | [07-webhooks.md](learning/07-webhooks.md), [receiver guide](webhooks.md) |
-| 8 | Rate limiting | Next | |
-| 9 | Resilience around the acquirer | | |
+| 8 | Rate limiting | Done | [08-rate-limiting.md](learning/08-rate-limiting.md), [ADR 006](adr/006-rate-limit-redis-failure-policy.md) |
+| 9 | Resilience around the acquirer | Next | |
 | 10 | Fraud rules and 3-D Secure | | |
 | 11 | Settlement and reconciliation | | |
 | 12 | Audit log and disputes | | |
