@@ -36,3 +36,8 @@ payforge:
       latency: 300ms
   idempotency:
     hash-secret: ZGV2LW9ubHktaWRlbXBvdGVuY3ktaG1hYy1zZWNyZXQtbm90LXByb2R1Y3Rpb24=
+  webhook:
+    # Public throw-away key for local development only.
+    secret-key: ZGV2LW9ubHktd2ViaG9vay1rZXktMzItYnl0ZXMhISE=
+    allow-insecure-http: true
+    allow-loopback: true

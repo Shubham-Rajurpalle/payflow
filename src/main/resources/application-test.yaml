@@ -27,3 +27,9 @@ payforge:
     backoff-base: 0s
     max-attempts: 3
     send-timeout: 5s
+  webhook:
+    secret-key: dGVzdC1vbmx5LXdlYmhvb2sta2V5LTMyLWJ5dGVzISE=
+    allow-insecure-http: true
+    allow-loopback: true
+    timeout: 1s
+    retry-delays: 1h, 2h

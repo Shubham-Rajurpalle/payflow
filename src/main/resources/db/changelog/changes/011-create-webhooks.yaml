@@ -1,0 +1,43 @@
+databaseChangeLog:
+  - changeSet:
+      id: 011-create-webhooks
+      author: payforge
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |
+              CREATE TABLE webhook_endpoints (
+                id                UUID PRIMARY KEY,
+                merchant_id       UUID         NOT NULL REFERENCES merchants (id),
+                url               VARCHAR(2048) NOT NULL,
+                description       VARCHAR(200),
+                -- comma-separated event types, or * for all
+                event_types       VARCHAR(500) NOT NULL DEFAULT '*',
+                -- AES-GCM ciphertext of the signing secret (we need the secret itself to sign, so it cannot be a hash)
+                secret_ciphertext VARCHAR(200) NOT NULL,
+                active            BOOLEAN      NOT NULL DEFAULT TRUE,
+                created_at        TIMESTAMPTZ  NOT NULL DEFAULT now()
+              );
+              CREATE INDEX idx_webhook_endpoints_merchant ON webhook_endpoints (merchant_id) WHERE active;
+
+              CREATE TABLE webhook_deliveries (
+                id               UUID PRIMARY KEY,
+                endpoint_id      UUID        NOT NULL REFERENCES webhook_endpoints (id),
+                merchant_id      UUID        NOT NULL REFERENCES merchants (id),
+                -- the outbox event id: lets the receiver de-duplicate, and makes our consumer idempotent
+                event_id         UUID        NOT NULL,
+                event_type       VARCHAR(50) NOT NULL,
+                -- the exact bytes that are signed and sent; every retry sends the same body
+                body             TEXT        NOT NULL,
+                status           VARCHAR(12) NOT NULL DEFAULT 'PENDING',
+                attempts         INT         NOT NULL DEFAULT 0,
+                next_attempt_at  TIMESTAMPTZ NOT NULL,
+                last_status_code INT,
+                last_error       VARCHAR(300),
+                created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+                delivered_at     TIMESTAMPTZ,
+                CONSTRAINT ck_webhook_deliveries_status CHECK (status IN ('PENDING', 'DELIVERED', 'FAILED', 'CANCELLED')),
+                CONSTRAINT uq_webhook_deliveries_endpoint_event UNIQUE (endpoint_id, event_id)
+              );
+              CREATE INDEX idx_webhook_deliveries_due ON webhook_deliveries (next_attempt_at) WHERE status = 'PENDING';
+              CREATE INDEX idx_webhook_deliveries_merchant ON webhook_deliveries (merchant_id, id DESC);

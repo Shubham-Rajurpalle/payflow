@@ -278,3 +278,40 @@ export interface ActivityItem {
 
 // Built on the server from Kafka events (outbox -> Kafka -> consumer), so it trails the action by about a second.
 export const fetchActivity = () => request<ActivityItem[]>('/api/v1/activity?limit=15', { auth: true })
+
+export interface WebhookEndpoint {
+  id: string
+  url: string
+  description: string | null
+  eventTypes: string[]
+  active: boolean
+  createdAt: string
+}
+
+export interface CreatedWebhookEndpoint extends WebhookEndpoint {
+  secret: string
+}
+
+export interface WebhookDelivery {
+  id: string
+  endpointId: string
+  eventType: string
+  status: string
+  attempts: number
+  nextAttemptAt: string
+  lastStatusCode: number | null
+  lastError: string | null
+  createdAt: string
+  deliveredAt: string | null
+}
+
+export const fetchWebhookEndpoints = () => request<WebhookEndpoint[]>('/api/v1/webhook-endpoints', { auth: true })
+export const createWebhookEndpoint = (url: string, eventTypes: string[]) =>
+  request<CreatedWebhookEndpoint>('/api/v1/webhook-endpoints', { method: 'POST', auth: true, body: { url, eventTypes } })
+export const deleteWebhookEndpoint = (id: string) =>
+  request<void>(`/api/v1/webhook-endpoints/${id}`, { method: 'DELETE', auth: true })
+export const testWebhookEndpoint = (id: string) =>
+  request<WebhookDelivery>(`/api/v1/webhook-endpoints/${id}/test`, { method: 'POST', auth: true, body: {} })
+export const fetchWebhookDeliveries = () => request<WebhookDelivery[]>('/api/v1/webhook-deliveries?limit=20', { auth: true })
+export const replayWebhookDelivery = (id: string) =>
+  request<WebhookDelivery>(`/api/v1/webhook-deliveries/${id}/replay`, { method: 'POST', auth: true, body: {} })

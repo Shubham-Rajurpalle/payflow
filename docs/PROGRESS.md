@@ -13,8 +13,8 @@ Last updated: 2026-12-12
 | 4 | Idempotency | Done | [04-idempotency.md](learning/04-idempotency.md), [ADR 004](adr/004-idempotency-claim.md) |
 | 5 | Concurrency control | Done | [05-concurrency.md](learning/05-concurrency.md) |
 | 6 | Transactional outbox and Kafka | Done | [06-outbox-kafka.md](learning/06-outbox-kafka.md), [ADR 005](adr/005-outbox-polling-relay.md) |
-| 7 | Webhooks | Next | |
-| 8 | Rate limiting | | |
+| 7 | Webhooks | Done | [07-webhooks.md](learning/07-webhooks.md), [receiver guide](webhooks.md) |
+| 8 | Rate limiting | Next | |
 | 9 | Resilience around the acquirer | | |
 | 10 | Fraud rules and 3-D Secure | | |
 | 11 | Settlement and reconciliation | | |
