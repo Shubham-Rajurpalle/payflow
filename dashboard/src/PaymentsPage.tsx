@@ -4,6 +4,7 @@ import {
   ApiError,
   capturePayment,
   createPayment,
+  fetchAssessment,
   fetchActivity,
   fetchPaymentHistory,
   fetchPayments,
@@ -15,7 +16,7 @@ import type { ActivityItem, HistoryEvent, Payment, TestCard } from './api'
 import { useLoggedIn } from './session'
 import BankCard from './BankCard'
 
-const STATUSES = ['', 'AUTHORIZED', 'CAPTURED', 'FAILED', 'VOIDED', 'PARTIALLY_REFUNDED', 'REFUNDED', 'PROCESSING', 'CAPTURE_PENDING']
+const STATUSES = ['', 'REQUIRES_ACTION', 'AUTHORIZED', 'CAPTURED', 'FAILED', 'VOIDED', 'PARTIALLY_REFUNDED', 'REFUNDED', 'PROCESSING', 'CAPTURE_PENDING']
 
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
 
@@ -87,6 +88,15 @@ function Payments() {
     const page = await fetchPayments(filter, cursor)
     setItems((current) => [...current, ...page.items])
     setCursor(page.nextCursor)
+  }
+
+  async function showRisk(id: string) {
+    try {
+      const a = await fetchAssessment(id)
+      setMessage(`Risk ${a.decision} (score ${a.score}): ${a.reasons.join('; ')}`)
+    } catch {
+      setMessage('No risk signals were recorded for this payment.')
+    }
   }
 
   async function showHistory(id: string) {
@@ -192,6 +202,14 @@ function Payments() {
                             Refund rest
                           </button>
                         )}
+                        {payment.status === 'REQUIRES_ACTION' && payment.nextAction && (
+                          <a className="button" href={`#3ds/${payment.nextAction.token}`}>
+                            Verify (3-D Secure)
+                          </a>
+                        )}
+                        <button type="button" onClick={() => showRisk(payment.id)}>
+                          Risk
+                        </button>
                         <button type="button" onClick={() => showHistory(payment.id)}>
                           History
                         </button>

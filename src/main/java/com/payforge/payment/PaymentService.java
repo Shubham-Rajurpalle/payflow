@@ -19,6 +19,8 @@ import com.payforge.acquirer.CardDetails;
 import com.payforge.common.error.AcquirerDeclinedException;
 import com.payforge.common.error.UpstreamUnavailableException;
 import com.payforge.common.web.PageResponse;
+import com.payforge.fraud.FraudService;
+import com.payforge.fraud.RiskAssessment;
 import com.payforge.payment.PaymentTransactions.BankStep;
 import com.payforge.payment.PaymentTransactions.RefundStep;
 
@@ -58,20 +60,41 @@ public class PaymentService {
 
 	private final AcquirerClient acquirer;
 
+	private final FraudService fraud;
+
 	// ---------- create + authorize ----------
 
 	/** @param onCreated called with the payment's id as soon as it exists (used to link an idempotency key) */
 	PaymentResponse create(UUID merchantId, CreatePaymentRequest request, Consumer<UUID> onCreated) {
 		CardDetails card = request.card().toCardDetails();
-		// Step 1. Only brand and last4 are stored; the card number stays in memory.
-		PaymentResponse payment = tx.begin(merchantId, request.amountPaise(), request.currency(),
-				request.description(), card.brand(), card.last4());
+		// The fraud check comes first and needs no transaction. The card number is used for the check only.
+		RiskAssessment risk = fraud.assess(merchantId, request.amountPaise(), card.number());
+		// Step 1 (committed): the payment exists whatever happens next.
+		PaymentResponse payment = switch (risk.decision()) {
+			case ALLOW -> tx.begin(merchantId, request.amountPaise(), request.currency(), request.description(), card, risk);
+			case REVIEW -> tx.beginChallenged(merchantId, request.amountPaise(), request.currency(),
+					request.description(), card, risk);
+			case BLOCK -> tx.beginBlocked(merchantId, request.amountPaise(), request.currency(), request.description(),
+					card, risk);
+		};
+		onCreated.accept(payment.id());
+		if (payment.status() != PaymentStatus.PROCESSING) {
+			// Blocked (FAILED) or waiting for the cardholder (REQUIRES_ACTION): the bank is not involved.
+			return payment;
+		}
+		return authorizeAtBank(payment, card);
+	}
+
+	/**
+	 * Steps 2 and 3 of authorizing: ask the bank (no transaction), then record the answer. Used by a new payment and
+	 * by a payment whose 3-D Secure challenge just passed.
+	 */
+	private PaymentResponse authorizeAtBank(PaymentResponse payment, CardDetails card) {
 		UUID id = payment.id();
-		onCreated.accept(id);
 		try {
 			// Step 2.
 			AcquirerResult result = callBank(() -> acquirer.authorize(
-					new AuthorizationRequest(reference("auth", id), request.amountPaise(), request.currency(), card)));
+					new AuthorizationRequest(reference("auth", id), payment.amountPaise(), payment.currency(), card)));
 			// Step 3. The switch must cover every kind of AcquirerResult: it is a sealed
 			// interface, so the compiler checks that, and no "default" branch is needed.
 			return switch (result) {
@@ -91,6 +114,22 @@ public class PaymentService {
 			log.warn("Bank unreachable while authorizing payment {}: {}", id, ex.getMessage());
 			return tx.failed(id, "acquirer_unavailable");
 		}
+	}
+
+	// ---------- 3-D Secure (called by the threeds module) ----------
+
+	/** The cardholder passed the challenge: REQUIRES_ACTION -> PROCESSING, then the bank is asked. */
+	public PaymentResponse resumeAfterChallenge(UUID paymentId, CardDetails card) {
+		return authorizeAtBank(tx.resumeProcessing(paymentId), card);
+	}
+
+	/** The challenge failed or ran out of time: REQUIRES_ACTION -> FAILED. */
+	public PaymentResponse failChallenge(UUID paymentId, String reason) {
+		return tx.failed(paymentId, reason);
+	}
+
+	public PaymentStatus statusOf(UUID paymentId) {
+		return tx.statusOf(paymentId);
 	}
 
 	// ---------- capture ----------

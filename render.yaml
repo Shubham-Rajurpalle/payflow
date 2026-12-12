@@ -58,3 +58,7 @@ services:
         generateValue: true
       - key: IDEMPOTENCY_HASH_SECRET
         generateValue: true
+      - key: FRAUD_HASH_SECRET
+        generateValue: true
+      - key: THREEDS_CARD_KEY
+        generateValue: true

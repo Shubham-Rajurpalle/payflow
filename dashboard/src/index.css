@@ -575,3 +575,19 @@ select {
   padding: 8px 12px;
   font-size: 14px;
 }
+
+/* A link that looks like a button (e.g. "Verify (3-D Secure)" opens the cardholder's page). */
+a.button {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  color: var(--text);
+  text-decoration: none;
+}
+
+a.button:hover {
+  background: rgba(0, 0, 0, 0.05);
+}

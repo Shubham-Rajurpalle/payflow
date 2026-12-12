@@ -8,10 +8,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.payforge.acquirer.CardDetails;
 import com.payforge.common.error.NotFoundException;
 import com.payforge.common.web.Cursor;
 import com.payforge.common.web.PageResponse;
+import com.payforge.fraud.FraudService;
+import com.payforge.fraud.RiskAssessment;
 import com.payforge.merchant.MerchantService;
+import com.payforge.payment.PaymentResponse.NextAction;
+import com.payforge.threeds.ThreeDsService;
+import com.payforge.threeds.ThreeDsService.Opened;
 import com.payforge.outbox.OutboxService;
 
 import lombok.RequiredArgsConstructor;
@@ -56,16 +62,82 @@ class PaymentTransactions {
 
 	private final OutboxService outbox;
 
+	private final FraudService fraud;
+
+	private final ThreeDsService threeDs;
+
 	// ---------- authorize ----------
 
 	/** INITIATED -> PROCESSING, committed. From here on the payment exists whatever the bank does. */
 	@Transactional
-	PaymentResponse begin(UUID merchantId, long amountPaise, String currency, String description, String cardBrand,
-			String cardLast4) {
-		Payment payment = new Payment(merchants.reference(merchantId), amountPaise, currency, description, cardBrand,
-				cardLast4);
+	PaymentResponse begin(UUID merchantId, long amountPaise, String currency, String description, CardDetails card,
+			RiskAssessment risk) {
+		Payment payment = newPayment(merchantId, amountPaise, currency, description, card);
 		payment.markProcessing();
-		return PaymentResponse.from(payments.save(payment));
+		return PaymentResponse.from(persist(payment, merchantId, risk));
+	}
+
+	/** The fraud check refused it: INITIATED -> FAILED in one step. The bank is never called. */
+	@Transactional
+	PaymentResponse beginBlocked(UUID merchantId, long amountPaise, String currency, String description,
+			CardDetails card, RiskAssessment risk) {
+		Payment payment = newPayment(merchantId, amountPaise, currency, description, card);
+		payment.markFailed("blocked_by_risk_rules");
+		return savedAndRecorded(persist(payment, merchantId, risk), "payment.failed");
+	}
+
+	/**
+	 * The fraud check wants the cardholder verified: INITIATED -> REQUIRES_ACTION, plus the challenge session, in ONE
+	 * transaction (a payment waiting for a challenge that does not exist could never be completed).
+	 */
+	@Transactional
+	PaymentResponse beginChallenged(UUID merchantId, long amountPaise, String currency, String description,
+			CardDetails card, RiskAssessment risk) {
+		Payment payment = newPayment(merchantId, amountPaise, currency, description, card);
+		payment.markRequiresAction();
+		PaymentResponse response = savedAndRecorded(persist(payment, merchantId, risk), "payment.requires_action");
+		// The session has a foreign key to the payment: savedAndRecorded has flushed it by now.
+		Opened challenge = threeDs.open(payment.getId(), amountPaise, currency, card);
+		return response.withNextAction(new NextAction("three_ds", challenge.token(), challenge.expiresAt()));
+	}
+
+	/** REQUIRES_ACTION -> PROCESSING after the challenge passed; the caller now calls the bank. */
+	@Transactional
+	PaymentResponse resumeProcessing(UUID paymentId) {
+		Payment payment = loadForUpdate(paymentId);
+		payment.markProcessing();
+		return saved(payment);
+	}
+
+	@Transactional(readOnly = true)
+	PaymentStatus statusOf(UUID paymentId) {
+		return payments.findById(paymentId).orElseThrow(() -> new NotFoundException("Payment")).getStatus();
+	}
+
+	// Only brand and last4 are stored on the payment; the card number stays in memory (or, during a 3-D Secure
+	// challenge, encrypted in the challenge session).
+	private PaymentResponse withChallenge(Payment payment) {
+		PaymentResponse response = PaymentResponse.from(payment);
+		if (payment.getStatus() != PaymentStatus.REQUIRES_ACTION) {
+			return response;
+		}
+		return threeDs.openFor(payment.getId())
+			.map(c -> response.withNextAction(new NextAction("three_ds", c.token(), c.expiresAt())))
+			.orElse(response);
+	}
+
+	private Payment newPayment(UUID merchantId, long amountPaise, String currency, String description, CardDetails card) {
+		return new Payment(merchants.reference(merchantId), amountPaise, currency, description, card.brand(), card.last4());
+	}
+
+	private Payment persist(Payment payment, UUID merchantId, RiskAssessment risk) {
+		Payment saved = payments.save(payment);
+		if (risk.hasSignal()) {
+			// The assessment row has a foreign key to the payment: the payment must be in the database first.
+			payments.flush();
+		}
+		fraud.record(saved.getId(), merchantId, risk);
+		return saved;
 	}
 
 	@Transactional
@@ -184,7 +256,8 @@ class PaymentTransactions {
 
 	@Transactional(readOnly = true)
 	PaymentResponse get(UUID merchantId, UUID paymentId) {
-		return PaymentResponse.from(loadOwned(merchantId, paymentId));
+		// While the cardholder has not finished, the response carries the challenge link again.
+		return withChallenge(loadOwned(merchantId, paymentId));
 	}
 
 	@Transactional(readOnly = true)
@@ -204,7 +277,8 @@ class PaymentTransactions {
 		boolean hasMore = rows.size() > limit;
 		List<Payment> page = hasMore ? rows.subList(0, limit) : rows;
 		String nextCursor = hasMore ? Cursor.encode(page.get(page.size() - 1).getId()) : null;
-		return new PageResponse<>(page.stream().map(PaymentResponse::from).toList(), nextCursor, hasMore);
+		// A payment waiting for the cardholder shows its challenge link in the list too (rare, so one lookup each).
+		return new PageResponse<>(page.stream().map(this::withChallenge).toList(), nextCursor, hasMore);
 	}
 
 	@Transactional(readOnly = true)

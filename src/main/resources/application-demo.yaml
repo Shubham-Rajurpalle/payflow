@@ -44,3 +44,9 @@ payforge:
     hash-secret: ${IDEMPOTENCY_HASH_SECRET}
   webhook:
     secret-key: ${WEBHOOK_SECRET_KEY}
+  fraud:
+    hash-secret: ${FRAUD_HASH_SECRET}
+  threeds:
+    card-key: ${THREEDS_CARD_KEY}
+    # The demo is meant to be explored: the challenge page tells you the (pretend bank's) code.
+    show-hint: true

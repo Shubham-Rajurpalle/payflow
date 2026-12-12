@@ -47,3 +47,6 @@ databaseChangeLog:
   - include:
       file: changes/013-uuidv7-compat-and-outbox-seq.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/014-create-fraud-and-three-ds.yaml
+      relativeToChangelogFile: true

@@ -41,3 +41,8 @@ payforge:
     secret-key: ZGV2LW9ubHktd2ViaG9vay1rZXktMzItYnl0ZXMhISE=
     allow-insecure-http: true
     allow-loopback: true
+  fraud:
+    hash-secret: dev-only-fraud-fingerprint-secret-not-a-secret
+  threeds:
+    card-key: ZGV2LW9ubHktdGhyZWVkcy1jYXJkLWtleS0zMmJ5dGU=
+    show-hint: true

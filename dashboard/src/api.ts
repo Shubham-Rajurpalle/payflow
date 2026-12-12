@@ -200,6 +200,8 @@ export interface Payment {
   description: string | null
   failureReason: string | null
   card: { brand: string; last4: string } | null
+  // Set while the payment waits for the cardholder: send them to #3ds/<token>.
+  nextAction: { type: string; token: string; expiresAt: string } | null
   createdAt: string
 }
 
@@ -353,3 +355,50 @@ export interface BankHealth {
 export const fetchBankHealth = () => request<BankHealth>('/api/v1/acquirer/status', { auth: true })
 export const setBankMode = (mode: string) =>
   request<{ mode: string }>('/api/v1/dev/acquirer/mode', { method: 'POST', auth: true, body: { mode } })
+
+export interface Challenge {
+  status: string
+  amountPaise: number
+  currency: string
+  cardLast4: string
+  expiresAt: string
+  attemptsLeft: number
+  hint: string | null
+}
+
+export interface ChallengeResult {
+  status: string
+  attemptsLeft: number
+  paymentStatus: string
+}
+
+// The cardholder's page: no login, the token in the link is the credential.
+export const fetchChallenge = (token: string) => request<Challenge>(`/api/v1/3ds/${token}`)
+export const submitChallenge = (token: string, code: string) =>
+  request<ChallengeResult>(`/api/v1/3ds/${token}/complete`, { method: 'POST', body: { code } })
+
+export interface FraudRule {
+  id: string
+  type: string
+  threshold: number | null
+  windowSeconds: number | null
+  binPrefix: string | null
+  score: number
+  enabled: boolean
+  description: string
+  platformRule: boolean
+}
+
+export interface Assessment {
+  paymentId: string
+  score: number
+  decision: string
+  reasons: string[]
+}
+
+export const fetchFraudRules = () => request<FraudRule[]>('/api/v1/fraud/rules', { auth: true })
+export const createFraudRule = (rule: Record<string, unknown>) =>
+  request<FraudRule>('/api/v1/fraud/rules', { method: 'POST', auth: true, body: rule })
+export const deleteFraudRule = (id: string) => request<void>(`/api/v1/fraud/rules/${id}`, { method: 'DELETE', auth: true })
+export const fetchAssessment = (paymentId: string) =>
+  request<Assessment>(`/api/v1/fraud/assessments/${paymentId}`, { auth: true })

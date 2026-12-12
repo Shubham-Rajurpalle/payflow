@@ -23,7 +23,8 @@ class PaymentStatusTests {
 	// someone edits the table in PaymentStatus, this list must be edited too: that
 	// second, deliberate step is the review of the rule change.
 	private static final Set<String> LEGAL = Set.of(
-			"INITIATED->PROCESSING", "INITIATED->FAILED",
+			"INITIATED->PROCESSING", "INITIATED->REQUIRES_ACTION", "INITIATED->FAILED",
+			"REQUIRES_ACTION->PROCESSING", "REQUIRES_ACTION->FAILED",
 			"PROCESSING->AUTHORIZED", "PROCESSING->FAILED",
 			"AUTHORIZED->CAPTURE_PENDING", "AUTHORIZED->VOID_PENDING", "AUTHORIZED->FAILED",
 			"CAPTURE_PENDING->CAPTURED", "CAPTURE_PENDING->AUTHORIZED",
@@ -35,7 +36,7 @@ class PaymentStatusTests {
 			"SETTLED->DISPUTED",
 			"DISPUTED->DISPUTE_WON", "DISPUTED->DISPUTE_LOST");
 
-	// Every (from, to) combination: 15 x 15 = 225 cases, including X -> X.
+	// Every (from, to) combination: 16 x 16 = 256 cases, including X -> X.
 	static Stream<Arguments> everyPair() {
 		return Stream.of(PaymentStatus.values())
 			.flatMap(from -> Stream.of(PaymentStatus.values()).map(to -> Arguments.of(from, to)));

@@ -41,4 +41,6 @@ services:
       REDIS_URL: redis://cache:6379
       JWT_SECRET: bG9jYWwtZGVtby1vbmx5LWp3dC1zZWNyZXQtMzItYnl0ZXMhIQ==
       IDEMPOTENCY_HASH_SECRET: local-demo-only-idempotency-secret
+      FRAUD_HASH_SECRET: local-demo-only-fraud-secret
+      THREEDS_CARD_KEY: bG9jYWwtZGVtby1vbmx5LTNkcy1jYXJkLWtleS0zMmI=
       WEBHOOK_SECRET_KEY: bG9jYWwtZGVtby1vbmx5LXdlYmhvb2sta2V5LTMyYiE=

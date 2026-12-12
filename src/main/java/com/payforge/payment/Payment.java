@@ -136,6 +136,11 @@ public class Payment extends BaseEntity {
 
 	// ---- The verbs. Each one is a single legal move in the state machine. ----
 
+	/** The fraud check wants the cardholder verified before the bank is asked (3-D Secure). */
+	public void markRequiresAction() {
+		transitionTo(PaymentStatus.REQUIRES_ACTION, "3ds_required");
+	}
+
 	public void markProcessing() {
 		transitionTo(PaymentStatus.PROCESSING, null);
 	}

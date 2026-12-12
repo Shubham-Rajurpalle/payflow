@@ -61,6 +61,10 @@ public class SecurityConfig {
 				// The dashboard (static files) when it is served by this application. Public by nature: it is code,
 				// no data. Its pages use #-routes, so there is no other path to open.
 				.requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/favicon.svg").permitAll()
+				// The cardholder's 3-D Secure page: the customer has no merchant credentials; the 128-bit token in the
+				// URL is their credential.
+				.requestMatchers(HttpMethod.GET, "/api/v1/3ds/*").permitAll()
+				.requestMatchers(HttpMethod.POST, "/api/v1/3ds/*/complete").permitAll()
 				// You cannot be asked for a token in order to get your first token.
 				.requestMatchers(HttpMethod.POST, "/api/v1/auth/signup", "/api/v1/auth/login",
 						"/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()

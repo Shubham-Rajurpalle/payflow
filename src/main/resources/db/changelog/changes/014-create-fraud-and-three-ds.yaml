@@ -1,0 +1,69 @@
+databaseChangeLog:
+  - changeSet:
+      id: 014-create-fraud-and-three-ds
+      author: payforge
+      changes:
+        - sql:
+            sql: |
+              -- Rules the fraud check applies. merchant_id NULL = a platform-wide rule that applies to every merchant.
+              CREATE TABLE fraud_rules (
+                  id              UUID PRIMARY KEY DEFAULT uuidv7(),
+                  merchant_id     UUID REFERENCES merchants (id),
+                  rule_type       VARCHAR(30)  NOT NULL,
+                  threshold       BIGINT,
+                  window_seconds  INTEGER,
+                  bin_prefix      VARCHAR(8),
+                  score           INTEGER      NOT NULL,
+                  enabled         BOOLEAN      NOT NULL DEFAULT TRUE,
+                  description     VARCHAR(200) NOT NULL,
+                  created_at      TIMESTAMPTZ  NOT NULL DEFAULT now(),
+                  CONSTRAINT ck_fraud_rules_type CHECK (rule_type IN
+                      ('AMOUNT_OVER', 'CARD_VELOCITY', 'MERCHANT_VELOCITY', 'BIN_BLOCKLIST')),
+                  CONSTRAINT ck_fraud_rules_score CHECK (score BETWEEN 1 AND 200),
+                  -- Each type needs its own parameters; the database refuses a rule that could never work.
+                  CONSTRAINT ck_fraud_rules_params CHECK (
+                      (rule_type = 'AMOUNT_OVER' AND threshold > 0)
+                   OR (rule_type IN ('CARD_VELOCITY', 'MERCHANT_VELOCITY') AND threshold > 0 AND window_seconds > 0)
+                   OR (rule_type = 'BIN_BLOCKLIST' AND bin_prefix ~ '^[0-9]{4,8}$'))
+              );
+              CREATE INDEX idx_fraud_rules_merchant ON fraud_rules (merchant_id) WHERE enabled;
+
+              -- Platform defaults (score 50 or more = challenge, 100 or more = block; see FraudProperties).
+              INSERT INTO fraud_rules (rule_type, threshold, window_seconds, score, description) VALUES
+                ('AMOUNT_OVER', 5000000, NULL, 60, 'Amount above 50,000 rupees'),
+                ('CARD_VELOCITY', 5, 600, 60, 'More than 5 payments with the same card in 10 minutes'),
+                ('MERCHANT_VELOCITY', 300, 60, 30, 'More than 300 payments from this merchant in one minute');
+
+              -- Why a payment got its decision. One row per assessed payment.
+              CREATE TABLE fraud_assessments (
+                  payment_id   UUID PRIMARY KEY REFERENCES payments (id),
+                  merchant_id  UUID         NOT NULL REFERENCES merchants (id),
+                  score        INTEGER      NOT NULL,
+                  decision     VARCHAR(10)  NOT NULL,
+                  reasons      TEXT         NOT NULL,
+                  created_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
+                  CONSTRAINT ck_fraud_assessments_decision CHECK (decision IN ('ALLOW', 'REVIEW', 'BLOCK'))
+              );
+
+              -- The cardholder's identity check. token = what is in the customer's link (128 random bits).
+              -- card_cipher = the card, AES-GCM encrypted, only while the challenge is open; NULL afterwards.
+              -- settled = the payment has been told how the challenge ended.
+              CREATE TABLE three_ds_sessions (
+                  id           UUID PRIMARY KEY DEFAULT uuidv7(),
+                  token        VARCHAR(64)  NOT NULL UNIQUE,
+                  payment_id   UUID         NOT NULL UNIQUE REFERENCES payments (id),
+                  -- What the customer is asked to approve, as the issuer would be told it.
+                  amount_paise BIGINT       NOT NULL,
+                  currency     VARCHAR(3)   NOT NULL,
+                  card_last4   VARCHAR(4)   NOT NULL,
+                  status       VARCHAR(10)  NOT NULL,
+                  attempts     INTEGER      NOT NULL DEFAULT 0,
+                  card_cipher  TEXT,
+                  settled      BOOLEAN      NOT NULL DEFAULT FALSE,
+                  expires_at   TIMESTAMPTZ  NOT NULL,
+                  created_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
+                  updated_at   TIMESTAMPTZ  NOT NULL DEFAULT now(),
+                  CONSTRAINT ck_three_ds_status CHECK (status IN ('PENDING', 'VERIFIED', 'FAILED', 'EXPIRED'))
+              );
+              CREATE INDEX idx_three_ds_open ON three_ds_sessions (expires_at) WHERE status = 'PENDING';
+              CREATE INDEX idx_three_ds_unsettled ON three_ds_sessions (updated_at) WHERE NOT settled AND status <> 'PENDING';

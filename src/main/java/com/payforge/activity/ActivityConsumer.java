@@ -56,6 +56,7 @@ class ActivityConsumer implements EventHandler {
 				: payment.get("amountPaise").asLong();
 		String money = "₹" + String.format("%,.2f", amount / 100.0);
 		return switch (type) {
+			case "payment.requires_action" -> money + " waiting for 3-D Secure";
 			case "payment.authorized" -> money + " authorized";
 			case "payment.captured" -> money + " captured";
 			case "payment.voided" -> money + " voided";

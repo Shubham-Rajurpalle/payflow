@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
 import AccountPage from './AccountPage'
 import ApiKeysPage from './ApiKeysPage'
+import FraudPage from './FraudPage'
 import PaymentsPage from './PaymentsPage'
 import WebhooksPage from './WebhooksPage'
 import { project } from './project'
 import StateMachinePage from './StateMachinePage'
 import StatusPage from './StatusPage'
+import ThreeDsPage from './ThreeDsPage'
 
 // One entry per screen. A phase that adds something visible adds a line here.
 const PAGES = [
   { id: 'status', label: 'System status', render: () => <StatusPage /> },
   { id: 'states', label: 'Payment states', render: () => <StateMachinePage /> },
   { id: 'payments', label: 'Payments', render: () => <PaymentsPage /> },
+  { id: 'fraud', label: 'Fraud rules', render: () => <FraudPage /> },
   { id: 'webhooks', label: 'Webhooks', render: () => <WebhooksPage /> },
   { id: 'account', label: 'Account', render: () => <AccountPage /> },
   { id: 'keys', label: 'API keys', render: () => <ApiKeysPage /> },
@@ -21,6 +24,8 @@ const PAGES = [
 // button work without pulling in a router library for two screens.
 function pageFromHash(): string {
   const id = window.location.hash.replace('#', '')
+  // The cardholder's challenge page has a token in its address: #3ds/<token>. It is not a tab.
+  if (id.startsWith('3ds/')) return id
   return PAGES.some((page) => page.id === id) ? id : PAGES[0].id
 }
 
@@ -33,6 +38,7 @@ export default function App() {
     return () => window.removeEventListener('hashchange', onHashChange)
   }, [])
 
+  const challengeToken = pageId.startsWith('3ds/') ? pageId.slice(4) : null
   const page = PAGES.find((candidate) => candidate.id === pageId) ?? PAGES[0]
 
   return (
@@ -52,7 +58,7 @@ export default function App() {
           <a
             key={candidate.id}
             href={`#${candidate.id}`}
-            className={candidate.id === page.id ? 'tab tab-active' : 'tab'}
+            className={candidate.id === page.id && !challengeToken ? 'tab tab-active' : 'tab'}
             aria-current={candidate.id === page.id ? 'page' : undefined}
           >
             {candidate.label}
@@ -60,7 +66,7 @@ export default function App() {
         ))}
       </nav>
 
-      {page.render()}
+      {challengeToken ? <ThreeDsPage token={challengeToken} /> : page.render()}
     </div>
   )
 }

@@ -21,6 +21,10 @@ import java.util.Set;
  *                (CAPTURED, PARTIALLY_REFUNDED, REFUNDED, SETTLED) -> DISPUTED -> DISPUTE_WON / DISPUTE_LOST
  * </pre>
  *
+ * REQUIRES_ACTION sits between INITIATED and PROCESSING for payments the fraud check wants verified: the
+ * cardholder must pass a 3-D Secure challenge first (INITIATED -> REQUIRES_ACTION -> PROCESSING, or -> FAILED
+ * when the challenge fails or expires). The bank has not been called yet in that state.
+ *
  * Four states mean "a request is with the bank and we do not know the answer yet":
  * PROCESSING (authorize), CAPTURE_PENDING, VOID_PENDING and REFUND_INITIATED. Each
  * is saved and committed BEFORE the bank is called. If the call times out, or the
@@ -31,6 +35,8 @@ public enum PaymentStatus {
 
 	/** Created in our database; nothing sent to the bank yet. */
 	INITIATED,
+	/** Waiting for the cardholder to pass a 3-D Secure challenge. The bank has not been called. */
+	REQUIRES_ACTION,
 	/** Authorization request is with the bank. */
 	PROCESSING,
 	/** The bank reserved the money on the card. Nothing has moved yet. */
@@ -67,7 +73,9 @@ public enum PaymentStatus {
 	private static final Map<PaymentStatus, Set<PaymentStatus>> ALLOWED = new EnumMap<>(PaymentStatus.class);
 
 	static {
-		allow(INITIATED, PROCESSING, FAILED);
+		allow(INITIATED, PROCESSING, REQUIRES_ACTION, FAILED);
+		// The challenge passed (go to the bank), or failed / ran out of time.
+		allow(REQUIRES_ACTION, PROCESSING, FAILED);
 		allow(PROCESSING, AUTHORIZED, FAILED);
 		// There is no direct AUTHORIZED -> CAPTURED: the pending state in between is
 		// what makes "we asked the bank but never heard back" visible and recoverable.

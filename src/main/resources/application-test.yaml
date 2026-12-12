@@ -42,6 +42,15 @@ payforge:
       PRO: { capacity: 5, refill-per-second: 2 }
       ENTERPRISE: { capacity: 100000, refill-per-second: 100000 }
     auth-per-ip: { capacity: 5, refill-per-second: 0.0001 }
+  fraud:
+    # Off by default so unrelated tests (many payments, one card, one merchant) are never challenged.
+    # The fraud and 3-D Secure tests switch it on with @TestPropertySource.
+    enabled: false
+    hash-secret: test-only-fraud-fingerprint-secret
+  threeds:
+    card-key: dGVzdC1vbmx5LXRocmVlZHMtY2FyZC1rZXktMzJieXQ=
+    show-hint: true
+    recovery-grace: 0s
   acquirer:
     resilience:
       # The breaker must never open during the integration tests (they use failing cards on purpose, in a shared
