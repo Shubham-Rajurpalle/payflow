@@ -59,9 +59,7 @@ public class TestApi {
 
 	/** POST /payments with the given test card. Returns the raw result so tests can check the status code. */
 	public MvcTestResult createPayment(Session session, String cardNumber, long amountPaise) {
-		return post("/api/v1/payments", session.bearer(),
-				Map.of("amountPaise", amountPaise, "currency", "INR", "description", "Order #1001", "card",
-						Map.of("number", cardNumber, "expMonth", 12, "expYear", 2035, "cvv", "123")));
+		return post("/api/v1/payments", session.bearer(), paymentBody(cardNumber, amountPaise));
 	}
 
 	/** Creates a payment that must end AUTHORIZED and returns its id. */
@@ -88,12 +86,27 @@ public class TestApi {
 		return request.exchange();
 	}
 
+	/** POSTs to a payments path get a fresh Idempotency-Key automatically, like a careful client would. */
 	public MvcTestResult post(String uri, String authorization, Object body) {
+		String key = uri.startsWith("/api/v1/payments") ? UUID.randomUUID().toString() : null;
+		return postWithKey(uri, authorization, body, key);
+	}
+
+	/** @param idempotencyKey null sends no Idempotency-Key header at all */
+	public MvcTestResult postWithKey(String uri, String authorization, Object body, String idempotencyKey) {
 		var request = mvc.post().uri(uri).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(body));
 		if (authorization != null) {
 			request = request.header(HttpHeaders.AUTHORIZATION, authorization);
 		}
+		if (idempotencyKey != null) {
+			request = request.header("Idempotency-Key", idempotencyKey);
+		}
 		return request.exchange();
+	}
+
+	public static Map<String, Object> paymentBody(String cardNumber, long amountPaise) {
+		return Map.of("amountPaise", amountPaise, "currency", "INR", "description", "Order #1001", "card",
+				Map.of("number", cardNumber, "expMonth", 12, "expYear", 2035, "cvv", "123"));
 	}
 
 	public MvcTestResult delete(String uri, String authorization) {

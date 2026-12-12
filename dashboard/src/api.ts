@@ -102,10 +102,13 @@ interface Options {
   auth?: boolean
   // Statuses that still carry a normal JSON body.
   acceptStatuses?: number[]
+  // Extra headers, e.g. Idempotency-Key. The same object is reused when a request is
+  // re-sent after a token refresh, so the retry carries the SAME key.
+  headers?: Record<string, string>
 }
 
-function send(path: string, { method = 'GET', body, auth = false }: Options): Promise<Response> {
-  const headers: Record<string, string> = { Accept: 'application/json' }
+function send(path: string, { method = 'GET', body, auth = false, headers: extra }: Options): Promise<Response> {
+  const headers: Record<string, string> = { Accept: 'application/json', ...extra }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const token = getAccessToken()
   if (auth && token) headers.Authorization = `Bearer ${token}`
@@ -235,10 +238,15 @@ export const fetchPayments = (status: string, cursor: string | null) => {
   if (cursor) query.set('cursor', cursor)
   return request<PageOf<Payment>>(`/api/v1/payments?${query}`, { auth: true })
 }
+// One key per user ACTION (a click), not per HTTP attempt: if the network drops the answer and the
+// request is sent again with the same key, the server returns the first result instead of charging twice.
+const newKey = () => ({ 'Idempotency-Key': crypto.randomUUID() })
+
 export const createPayment = (amountPaise: number, description: string, cardNumber: string) =>
   request<Payment>('/api/v1/payments', {
     method: 'POST',
     auth: true,
+    headers: newKey(),
     body: {
       amountPaise,
       currency: 'INR',
@@ -247,13 +255,14 @@ export const createPayment = (amountPaise: number, description: string, cardNumb
     },
   })
 export const capturePayment = (id: string) =>
-  request<Payment>(`/api/v1/payments/${id}/capture`, { method: 'POST', auth: true, body: {} })
+  request<Payment>(`/api/v1/payments/${id}/capture`, { method: 'POST', auth: true, headers: newKey(), body: {} })
 export const voidPayment = (id: string) =>
-  request<Payment>(`/api/v1/payments/${id}/void`, { method: 'POST', auth: true, body: {} })
+  request<Payment>(`/api/v1/payments/${id}/void`, { method: 'POST', auth: true, headers: newKey(), body: {} })
 export const refundPayment = (id: string, amountPaise: number | null) =>
   request<Refund>(`/api/v1/payments/${id}/refunds`, {
     method: 'POST',
     auth: true,
+    headers: newKey(),
     body: amountPaise ? { amountPaise } : {},
   })
 export const fetchPaymentHistory = (id: string) =>

@@ -6,8 +6,13 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
-/** Row locks are added in Phase 5. */
+import jakarta.persistence.LockModeType;
+
+/** Queries for payments. The locking variants are used by every state change. */
 public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
 	/**
@@ -15,6 +20,24 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 	 * is no "load it, then remember to check the owner" step that someone could forget.
 	 */
 	Optional<Payment> findByIdAndMerchantId(UUID id, UUID merchantId);
+
+	/**
+	 * Same, but takes a row lock: SELECT ... FOR UPDATE. Any other transaction that tries
+	 * to lock (or change) this payment waits until this one commits or rolls back.
+	 *
+	 * Why lock when @Version already prevents lost updates? @Version detects a conflict
+	 * AFTER the work was done (at commit) and makes the loser fail. The lock makes the
+	 * loser WAIT first and then re-read the new state, so it fails with the right answer
+	 * ("illegal transition: already captured") instead of a vague "try again". Both are
+	 * kept: the lock for ordering, @Version as the backstop if some path forgets the lock.
+	 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select p from Payment p where p.id = :id and p.merchant.id = :merchantId")
+	Optional<Payment> findByIdAndMerchantIdForUpdate(@Param("id") UUID id, @Param("merchantId") UUID merchantId);
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select p from Payment p where p.id = :id")
+	Optional<Payment> findByIdForUpdate(@Param("id") UUID id);
 
 	/**
 	 * One page of a merchant's payments, newest first, for cursor ("keyset") pagination:

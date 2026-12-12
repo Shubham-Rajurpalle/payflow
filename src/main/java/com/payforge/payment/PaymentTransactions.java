@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.data.domain.Limit;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +49,10 @@ class PaymentTransactions {
 
 	private final MerchantService merchants;
 
+	private final PaymentProperties properties;
+
+	private final JdbcTemplate jdbc;
+
 	// ---------- authorize ----------
 
 	/** INITIATED -> PROCESSING, committed. From here on the payment exists whatever the bank does. */
@@ -62,14 +67,14 @@ class PaymentTransactions {
 
 	@Transactional
 	PaymentResponse authorized(UUID paymentId, String acquirerRef) {
-		Payment payment = load(paymentId);
+		Payment payment = loadForUpdate(paymentId);
 		payment.markAuthorized(acquirerRef);
 		return saved(payment);
 	}
 
 	@Transactional
 	PaymentResponse failed(UUID paymentId, String reason) {
-		Payment payment = load(paymentId);
+		Payment payment = loadForUpdate(paymentId);
 		payment.markFailed(reason);
 		return saved(payment);
 	}
@@ -78,42 +83,42 @@ class PaymentTransactions {
 
 	@Transactional
 	BankStep startCapture(UUID merchantId, UUID paymentId) {
-		Payment payment = loadOwned(merchantId, paymentId);
+		Payment payment = loadOwnedForUpdate(merchantId, paymentId);
 		payment.markCapturePending();
 		return new BankStep(payment.getId(), payment.getAcquirerRef(), payment.getAmountPaise());
 	}
 
 	@Transactional
 	PaymentResponse captured(UUID paymentId) {
-		Payment payment = load(paymentId);
+		Payment payment = loadForUpdate(paymentId);
 		payment.markCaptured();
 		return saved(payment);
 	}
 
 	@Transactional
 	void captureRefused(UUID paymentId, String reason) {
-		load(paymentId).markCaptureRefused(reason);
+		loadForUpdate(paymentId).markCaptureRefused(reason);
 	}
 
 	// ---------- void ----------
 
 	@Transactional
 	BankStep startVoid(UUID merchantId, UUID paymentId) {
-		Payment payment = loadOwned(merchantId, paymentId);
+		Payment payment = loadOwnedForUpdate(merchantId, paymentId);
 		payment.markVoidPending();
 		return new BankStep(payment.getId(), payment.getAcquirerRef(), payment.getAmountPaise());
 	}
 
 	@Transactional
 	PaymentResponse voided(UUID paymentId) {
-		Payment payment = load(paymentId);
+		Payment payment = loadForUpdate(paymentId);
 		payment.markVoided();
 		return saved(payment);
 	}
 
 	@Transactional
 	void voidRefused(UUID paymentId, String reason) {
-		load(paymentId).markVoidRefused(reason);
+		loadForUpdate(paymentId).markVoidRefused(reason);
 	}
 
 	// ---------- refund ----------
@@ -126,7 +131,7 @@ class PaymentTransactions {
 	 */
 	@Transactional
 	RefundStep startRefund(UUID merchantId, UUID paymentId, Long requestedPaise, String reason) {
-		Payment payment = loadOwned(merchantId, paymentId);
+		Payment payment = loadOwnedForUpdate(merchantId, paymentId);
 		long amount = requestedPaise != null ? requestedPaise : payment.refundableAmountPaise();
 		// Throws if the state does not allow a refund or the amount is more than what is left.
 		payment.markRefundInitiated(amount);
@@ -137,17 +142,20 @@ class PaymentTransactions {
 	@Transactional
 	RefundResponse refundSucceeded(UUID refundId, String acquirerRef) {
 		Refund refund = loadRefund(refundId);
+		// Lock the PAYMENT first: its running total is the shared thing being changed.
+		Payment payment = loadForUpdate(refund.getPayment().getId());
 		refund.markSucceeded(acquirerRef);
 		// The refund row and the payment's running total change together or not at all.
-		refund.getPayment().applyRefund(refund.getAmountPaise());
+		payment.applyRefund(refund.getAmountPaise());
 		return saved(refund);
 	}
 
 	@Transactional
 	RefundResponse refundRefused(UUID refundId, String reason) {
 		Refund refund = loadRefund(refundId);
+		Payment payment = loadForUpdate(refund.getPayment().getId());
 		refund.markFailed(reason);
-		refund.getPayment().markRefundRefused(reason);
+		payment.markRefundRefused(reason);
 		return saved(refund);
 	}
 
@@ -202,9 +210,28 @@ class PaymentTransactions {
 		return payments.findByIdAndMerchantId(paymentId, merchantId).orElseThrow(() -> new NotFoundException("Payment"));
 	}
 
+	// Locking variants, for every step that changes a payment. The lock is held until this
+	// transaction ends, which is only a few statements: the bank is never called while it is held.
+	private Payment loadOwnedForUpdate(UUID merchantId, UUID paymentId) {
+		limitLockWait();
+		return payments.findByIdAndMerchantIdForUpdate(paymentId, merchantId)
+			.orElseThrow(() -> new NotFoundException("Payment"));
+	}
+
 	// By id only: used by the "after the bank answered" steps, whose id comes from our own earlier step.
-	private Payment load(UUID paymentId) {
-		return payments.findById(paymentId).orElseThrow(() -> new NotFoundException("Payment"));
+	private Payment loadForUpdate(UUID paymentId) {
+		limitLockWait();
+		return payments.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException("Payment"));
+	}
+
+	/**
+	 * Hibernate's PostgreSQL dialect cannot put a timeout into "FOR UPDATE" (only NOWAIT
+	 * or SKIP LOCKED), so we set PostgreSQL's own lock_timeout for this transaction.
+	 * SET LOCAL lasts until commit/rollback and cannot leak to the next user of the pooled
+	 * connection. The value is a number from configuration, never user input.
+	 */
+	private void limitLockWait() {
+		jdbc.execute("SET LOCAL lock_timeout = " + properties.lockTimeout().toMillis());
 	}
 
 	private Refund loadRefund(UUID refundId) {

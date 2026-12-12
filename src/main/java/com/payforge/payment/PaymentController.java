@@ -1,27 +1,29 @@
 package com.payforge.payment;
 
-import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.payforge.auth.MerchantPrincipal;
 import com.payforge.common.web.PageResponse;
+import com.payforge.idempotency.IdempotencyService;
+import com.payforge.idempotency.Reply;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The payments API. The controller translates HTTP to service calls and back; it
@@ -37,17 +39,28 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 class PaymentController {
 
+	static final String IDEMPOTENCY_KEY = "Idempotency-Key";
+
 	private final PaymentService payments;
 
+	private final IdempotencyService idempotency;
+
+	/**
+	 * Every state-changing endpoint below goes through IdempotencyService: the client
+	 * must send an Idempotency-Key header, and repeating the request returns the stored
+	 * answer instead of doing the work again.
+	 *
+	 * The status depends on the outcome (201/200 answered, 202 unknown), hence a
+	 * Reply(status, body, location) instead of @ResponseStatus.
+	 */
 	@PostMapping
-	ResponseEntity<PaymentResponse> create(@AuthenticationPrincipal MerchantPrincipal principal,
+	ResponseEntity<JsonNode> create(@AuthenticationPrincipal MerchantPrincipal principal,
+			@RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
 			@Valid @RequestBody CreatePaymentRequest request) {
-		PaymentResponse payment = payments.create(principal.merchantId(), request);
-		// ResponseEntity instead of @ResponseStatus because the status depends on the outcome,
-		// and to add the Location header: where the new resource can be fetched.
-		return ResponseEntity.status(payment.awaitingBank() ? HttpStatus.ACCEPTED : HttpStatus.CREATED)
-			.location(URI.create("/api/v1/payments/" + payment.id()))
-			.body(payment);
+		return idempotency.execute(principal.merchantId(), key, "POST", "/api/v1/payments", request, context -> {
+			PaymentResponse payment = payments.create(principal.merchantId(), request, context::bindResource);
+			return new Reply(payment.awaitingBank() ? 202 : 201, payment, "/api/v1/payments/" + payment.id());
+		});
 	}
 
 	@GetMapping("/{id}")
@@ -69,24 +82,35 @@ class PaymentController {
 	// Actions on a payment are POSTs to a sub-path ("/capture"), not a PATCH of the status
 	// field: the client asks for something to happen, it does not get to write the state.
 	@PostMapping("/{id}/capture")
-	ResponseEntity<PaymentResponse> capture(@AuthenticationPrincipal MerchantPrincipal principal,
-			@PathVariable UUID id) {
-		return okOrAccepted(payments.capture(principal.merchantId(), id));
+	ResponseEntity<JsonNode> capture(@AuthenticationPrincipal MerchantPrincipal principal,
+			@RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key, @PathVariable UUID id) {
+		return idempotency.execute(principal.merchantId(), key, "POST", "/api/v1/payments/" + id + "/capture", null,
+				context -> {
+					context.bindResource(id);
+					return okOrAccepted(payments.capture(principal.merchantId(), id));
+				});
 	}
 
 	@PostMapping("/{id}/void")
-	ResponseEntity<PaymentResponse> voidPayment(@AuthenticationPrincipal MerchantPrincipal principal,
-			@PathVariable UUID id) {
-		return okOrAccepted(payments.voidPayment(principal.merchantId(), id));
+	ResponseEntity<JsonNode> voidPayment(@AuthenticationPrincipal MerchantPrincipal principal,
+			@RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key, @PathVariable UUID id) {
+		return idempotency.execute(principal.merchantId(), key, "POST", "/api/v1/payments/" + id + "/void", null,
+				context -> {
+					context.bindResource(id);
+					return okOrAccepted(payments.voidPayment(principal.merchantId(), id));
+				});
 	}
 
 	@PostMapping("/{id}/refunds")
-	ResponseEntity<RefundResponse> refund(@AuthenticationPrincipal MerchantPrincipal principal,
-			@PathVariable UUID id, @Valid @RequestBody RefundRequest request) {
-		RefundResponse refund = payments.refund(principal.merchantId(), id, request);
-		return ResponseEntity
-			.status(refund.status() == RefundStatus.PENDING ? HttpStatus.ACCEPTED : HttpStatus.CREATED)
-			.body(refund);
+	ResponseEntity<JsonNode> refund(@AuthenticationPrincipal MerchantPrincipal principal,
+			@RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key, @PathVariable UUID id,
+			@Valid @RequestBody RefundRequest request) {
+		return idempotency.execute(principal.merchantId(), key, "POST", "/api/v1/payments/" + id + "/refunds",
+				request, context -> {
+					context.bindResource(id);
+					RefundResponse refund = payments.refund(principal.merchantId(), id, request);
+					return new Reply(refund.status() == RefundStatus.PENDING ? 202 : 201, refund);
+				});
 	}
 
 	@GetMapping("/{id}/refunds")
@@ -99,8 +123,8 @@ class PaymentController {
 		return payments.history(principal.merchantId(), id);
 	}
 
-	private static ResponseEntity<PaymentResponse> okOrAccepted(PaymentResponse payment) {
-		return ResponseEntity.status(payment.awaitingBank() ? HttpStatus.ACCEPTED : HttpStatus.OK).body(payment);
+	private static Reply okOrAccepted(PaymentResponse payment) {
+		return new Reply(payment.awaitingBank() ? 202 : 200, payment);
 	}
 
 }

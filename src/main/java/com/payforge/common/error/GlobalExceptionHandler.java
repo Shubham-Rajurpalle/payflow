@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
@@ -54,6 +55,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 			case InvalidCredentialsException e -> HttpStatus.UNAUTHORIZED;
 			case ValidationException e -> HttpStatus.BAD_REQUEST;
 			case AcquirerDeclinedException e -> HttpStatus.UNPROCESSABLE_ENTITY;
+			case IdempotencyConflictException e -> HttpStatus.UNPROCESSABLE_ENTITY;
+			case IdempotencyInProgressException e -> HttpStatus.CONFLICT;
 			case UpstreamUnavailableException e -> HttpStatus.SERVICE_UNAVAILABLE;
 			default -> {
 				// A new DomainException subclass that nobody mapped: a bug in this class.
@@ -92,6 +95,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	ResponseEntity<ProblemDetail> handleConcurrentUpdate(ObjectOptimisticLockingFailureException ex) {
 		return respond(HttpStatus.CONFLICT, "concurrent_update",
 				"The resource was changed by another request at the same time. Fetch it again and retry.");
+	}
+
+	/**
+	 * Another request holds this payment's row lock and did not release it within
+	 * payforge.payment.lock-timeout. The payment is busy right now; the client can retry.
+	 */
+	@ExceptionHandler(PessimisticLockingFailureException.class)
+	ResponseEntity<ProblemDetail> handleLockTimeout(PessimisticLockingFailureException ex) {
+		return respond(HttpStatus.CONFLICT, "payment_busy",
+				"The payment is being changed by another request. Please retry in a moment.");
 	}
 
 	/** Anything unexpected is a bug. Log it in full, tell the client nothing about the inside. */
@@ -145,6 +158,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		if (status == HttpStatus.SERVICE_UNAVAILABLE) {
 			// Seconds to wait before trying again.
 			response.header(HttpHeaders.RETRY_AFTER, "5");
+		}
+		if ("idempotency_in_progress".equals(code)) {
+			response.header(HttpHeaders.RETRY_AFTER, "1");
 		}
 		return response.body(problem(status, code, detail));
 	}

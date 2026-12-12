@@ -34,3 +34,5 @@ payforge:
     fake:
       # The pretend bank takes this long to answer, so the dashboard feels like the real thing.
       latency: 300ms
+  idempotency:
+    hash-secret: ZGV2LW9ubHktaWRlbXBvdGVuY3ktaG1hYy1zZWNyZXQtbm90LXByb2R1Y3Rpb24=

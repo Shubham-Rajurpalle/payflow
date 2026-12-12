@@ -15,3 +15,10 @@ payforge:
     bcrypt-strength: 4
     allowed-origins:
       - http://localhost:5173
+  idempotency:
+    hash-secret: dGVzdC1vbmx5LWlkZW1wb3RlbmN5LWhtYWMtc2VjcmV0LW5vdC1wcm9kdWN0aW9u
+  # No background jobs while tests run; tests call the same methods directly.
+  scheduling:
+    enabled: false
+  payment:
+    lock-timeout: 700ms

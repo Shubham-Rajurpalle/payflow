@@ -10,9 +10,9 @@ Last updated: 2026-12-12
 | 1 | Domain model, schema and the state machine | Done | [01-domain-model.md](learning/01-domain-model.md) |
 | 2 | Authentication and authorization | Done | [02-auth.md](learning/02-auth.md) |
 | 3 | Payments API and the fake acquirer | Done | [03-payments-api.md](learning/03-payments-api.md) |
-| 4 | Idempotency | Next | |
-| 5 | Locking and concurrency | | |
-| 6 | Transactional outbox and Kafka | | |
+| 4 | Idempotency | Done | [04-idempotency.md](learning/04-idempotency.md), [ADR 004](adr/004-idempotency-claim.md) |
+| 5 | Concurrency control | Done | [05-concurrency.md](learning/05-concurrency.md) |
+| 6 | Transactional outbox and Kafka | Next | |
 | 7 | Webhooks | | |
 | 8 | Rate limiting | | |
 | 9 | Resilience around the acquirer | | |

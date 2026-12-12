@@ -2,6 +2,7 @@ package com.payforge.payment;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 import org.springframework.stereotype.Service;
@@ -59,12 +60,14 @@ public class PaymentService {
 
 	// ---------- create + authorize ----------
 
-	PaymentResponse create(UUID merchantId, CreatePaymentRequest request) {
+	/** @param onCreated called with the payment's id as soon as it exists (used to link an idempotency key) */
+	PaymentResponse create(UUID merchantId, CreatePaymentRequest request, Consumer<UUID> onCreated) {
 		CardDetails card = request.card().toCardDetails();
 		// Step 1. Only brand and last4 are stored; the card number stays in memory.
 		PaymentResponse payment = tx.begin(merchantId, request.amountPaise(), request.currency(),
 				request.description(), card.brand(), card.last4());
 		UUID id = payment.id();
+		onCreated.accept(id);
 		try {
 			// Step 2.
 			AcquirerResult result = callBank(() -> acquirer.authorize(

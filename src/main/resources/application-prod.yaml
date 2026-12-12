@@ -34,3 +34,5 @@ payforge:
       secret: ${JWT_SECRET}
     # Comma-separated list, e.g. https://dashboard.example.com
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+  idempotency:
+    hash-secret: ${IDEMPOTENCY_HASH_SECRET}

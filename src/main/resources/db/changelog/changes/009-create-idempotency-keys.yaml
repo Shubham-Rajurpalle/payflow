@@ -1,0 +1,85 @@
+databaseChangeLog:
+  - changeSet:
+      id: 009-create-idempotency-keys
+      author: payforge
+      changes:
+        - createTable:
+            tableName: idempotency_keys
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_idempotency_keys
+                    nullable: false
+              - column:
+                  name: merchant_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_idempotency_keys_merchant
+                    references: merchants(id)
+              # The client's Idempotency-Key header. Unique per MERCHANT (not globally):
+              # two merchants may both use "order-1001" without colliding or seeing each other.
+              - column:
+                  name: idem_key
+                  type: VARCHAR(100)
+                  constraints:
+                    nullable: false
+              # HMAC of method + path + body. Detects "same key, different request".
+              - column:
+                  name: request_hash
+                  type: VARCHAR(64)
+                  constraints:
+                    nullable: false
+              # PROCESSING (running or crashed), COMPLETED (response stored), FAILED (the action threw; may be retried)
+              - column:
+                  name: status
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: response_status
+                  type: INT
+              - column:
+                  name: response_body
+                  type: TEXT
+              - column:
+                  name: response_location
+                  type: VARCHAR(255)
+              # The payment this request acts on; lets the recovery job look at its real state.
+              - column:
+                  name: resource_id
+                  type: UUID
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: expires_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+        # The constraint that makes "claim" atomic: INSERT ... ON CONFLICT (merchant_id, idem_key) DO NOTHING.
+        - addUniqueConstraint:
+            tableName: idempotency_keys
+            columnNames: merchant_id, idem_key
+            constraintName: uq_idempotency_keys_merchant_key
+        - sql:
+            sql: >-
+              ALTER TABLE idempotency_keys ADD CONSTRAINT ck_idempotency_keys_status
+              CHECK (status IN ('PROCESSING', 'COMPLETED', 'FAILED'))
+        - createIndex:
+            indexName: idx_idempotency_keys_expires_at
+            tableName: idempotency_keys
+            columns:
+              - column:
+                  name: expires_at
+        # Only PROCESSING rows are ever searched by age, and there are few of them, so the index covers only those.
+        - sql:
+            sql: CREATE INDEX idx_idempotency_keys_processing ON idempotency_keys (created_at) WHERE status = 'PROCESSING'
+      rollback:
+        - dropTable:
+            tableName: idempotency_keys
