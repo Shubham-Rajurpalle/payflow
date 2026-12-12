@@ -23,9 +23,9 @@ Last updated: 2026-12-12
 | 14 | Merchant dashboard | Done | [14-live-dashboard.md](learning/14-live-dashboard.md) |
 | 15 | API docs and the demo | Done | [15-api-docs-and-demo.md](learning/15-api-docs-and-demo.md), [api.http](api.http) |
 | 16 | Load test | Done | [16-load-test.md](learning/16-load-test.md), [PERFORMANCE.md](PERFORMANCE.md) |
-| 17 | Deployment | Next | [deploy.md](deploy.md) (the free-tier package exists; the hosting sign-ins are the owner's) |
-| 18 | Production verification | | |
-| 19 | Final documentation | | |
+| 17 | Deployment | **Waiting for the owner** | [deploy.md](deploy.md): free-tier package (Dockerfile, `compose.demo.yaml`, `render.yaml`) is ready and was run locally; the hosting sign-ins are the owner's |
+| 18 | Production verification | **Prepared** | `scripts/smoke.sh` (22 checks, passes locally; exits non-zero on failure) and `.github/workflows/smoke.yml` (daily, dormant until the repo variable `SMOKE_BASE_URL` is set). Acceptance ("passes against prod") needs Phase 17 |
+| 19 | Final documentation | Done, live URL pending | [README](../README.md) (pitch, Mermaid diagram, decisions), [INTERVIEW.md](INTERVIEW.md), [learning index](learning/README.md). Add the live URL to the README after Phase 17 |
 
 ## Phase 0 acceptance
 
@@ -103,3 +103,14 @@ Shubham asked for all phases to be built back to back without stopping for revie
 - In-process event transport (ADR 007) so no Kafka is needed on free hosting; migration 013 adds a `uuidv7()` look-alike for Postgres 16/17 and orders the outbox by a sequence.
 - Verified locally: image builds, runs in a 512 MB limit on Postgres 16, signup -> API key -> payment -> activity feed all work.
 - NOT done yet (needs the owner's sign-in): the actual Render/Neon/Upstash account steps.
+
+## What only the owner can do (no card, no spending)
+
+1. Deploy the demo: follow [deploy.md](deploy.md) (Render Blueprint, or Neon + Upstash + a Docker host). Stop if any step asks for a card.
+2. In the GitHub repository, Settings > Secrets and variables > Actions > Variables: add `SMOKE_BASE_URL` (the live URL). Optionally `SMOKE_WEBHOOK_URL` (a free public receiver such as webhook.site). The daily smoke test then starts running by itself; run it once by hand from the Actions tab.
+3. Put the live URL in the README and record the first smoke result here.
+
+## Open items
+
+- CI for the Phase 13 commit (`e953df5`) failed once on the backend job; the same code passed in the next commit and locally (727 tests). The job log needs a GitHub login to read, so the failing test was not identified. The workflow now reports failing tests as annotations; if it recurs the name will be visible.
+- Load test: 2 requests in one 30/s run failed with a TCP connect timeout between the k6 container and the host (never reached the app); not reproduced in two re-runs. See [PERFORMANCE.md](PERFORMANCE.md).

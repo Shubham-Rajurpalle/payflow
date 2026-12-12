@@ -1,8 +1,59 @@
 # PayForge
 
-A payment gateway (think Razorpay or Stripe) that merchants integrate with through a REST API. Built phase by phase as a learning and portfolio project: every decision is written down in `docs/`.
+A payment gateway (think Razorpay or Stripe) that merchants call through a REST API: create a payment, authorize and capture it with a (pretend) bank, refund it, reconcile the bank's settlement file, and get signed webhooks for every change. It is built to show **correctness under failure**: a retried request never charges twice, two captures of one payment cannot both win, a slow bank cannot take the gateway down, and no event is lost between the database and Kafka.
 
-**Status:** Phase 16 of 19 is done (auth, API keys, payments API with a fake bank, refunds, idempotency keys, row locking, outbox + Kafka events, signed webhooks, rate limiting, resilient bank calls, fraud rules and 3-D Secure, settlement and reconciliation, audit log and disputes, metrics and tracing, live dashboard, API docs and a demo script, a load test with a written bottleneck analysis). See [docs/PROGRESS.md](docs/PROGRESS.md).
+It is a learning and portfolio project; the bank is a simulator, so no real money can ever move. Every decision is written down in `docs/`.
+
+**Status:** Phases 0 to 16 are built, tested (727 automated tests) and documented. Phase 17 (hosting) is prepared in [docs/deploy.md](docs/deploy.md) and waits for the owner's free-tier sign-ins; the smoke test and daily check (Phase 18) and the interview guide (Phase 19) are written and ready for the live URL. Details: [docs/PROGRESS.md](docs/PROGRESS.md).
+
+**Live demo:** not deployed yet. After the hosting sign-in steps in [docs/deploy.md](docs/deploy.md) the URL goes here (the Swagger reference is at `/swagger-ui` locally and is switched off in production).
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    M["Merchant server"] -->|"REST + API key"| API
+    D["Dashboard (React)"] -->|"REST + login token"| API
+    D -.->|"live updates (SSE)"| API
+
+    subgraph APP["PayForge: one Spring Boot application"]
+        API["Controllers + security filters: auth, rate limit, idempotency"]
+        SVC["Services: payment state machine, fraud, 3-D Secure, settlement, disputes, audit"]
+        RELAY["Outbox relay"]
+        HOOKS["Webhook dispatcher"]
+        API --> SVC
+    end
+
+    SVC -->|"short transactions, row locks"| PG[("PostgreSQL")]
+    API -->|"token bucket (Lua)"| RD[("Redis")]
+    SVC ==>|"never inside a transaction: bulkhead, retry, circuit breaker, timeout"| BANK["Acquirer (pretend bank)"]
+    PG -->|"outbox table"| RELAY
+    RELAY -->|"at-least-once, keyed by payment id"| KF[("Kafka")]
+    KF --> HOOKS
+    KF --> API
+    HOOKS -->|"signed POST, retries, SSRF guard"| MS["Merchant webhook endpoint"]
+```
+
+A payment's life: `INITIATED -> (REQUIRES_ACTION) -> PROCESSING -> AUTHORIZED -> CAPTURE_PENDING -> CAPTURED -> (REFUND_INITIATED / PARTIALLY_REFUNDED / REFUNDED) -> SETTLED`, with `FAILED`, `VOIDED` and the dispute states on the side. 16 states, every legal move in one table, every illegal move a 409 (try it on the dashboard's "Payment states" page).
+
+## Key decisions
+
+| Decision | Read |
+|---|---|
+| One modular monolith, package per feature | [ADR 001](docs/adr/001-modular-monolith.md) |
+| UUIDv7 primary keys | [ADR 002](docs/adr/002-uuidv7-primary-keys.md) |
+| Short JWT + rotating refresh token + hashed API keys | [ADR 003](docs/adr/003-authentication-tokens.md) |
+| Idempotency claimed with `INSERT ... ON CONFLICT DO NOTHING` | [ADR 004](docs/adr/004-idempotency-claim.md) |
+| Transactional outbox with a `SKIP LOCKED` relay | [ADR 005](docs/adr/005-outbox-polling-relay.md) |
+| Rate limiter: fail open for payments, fail closed for login | [ADR 006](docs/adr/006-rate-limit-redis-failure-policy.md) |
+| In-process event transport for the free demo | [ADR 007](docs/adr/007-in-process-event-transport.md) |
+| Card kept encrypted only while a 3-D Secure challenge is open | [ADR 008](docs/adr/008-card-held-during-3ds.md) |
+| One transaction per settlement file, file identified by its hash | [ADR 009](docs/adr/009-settlement-one-transaction-per-file.md) |
+| Audit written in `REQUIRES_NEW`; dispute lock order | [ADR 010](docs/adr/010-audit-log-requires-new-and-disputes-lock-order.md) |
+| Metrics behind a token, low-cardinality labels | [ADR 011](docs/adr/011-metrics-token-and-low-cardinality.md) |
+| Live dashboard over server-sent events | [ADR 012](docs/adr/012-live-updates-sse.md) |
+
+The whole story for an interview, including failure scenarios and the load-test numbers: [docs/INTERVIEW.md](docs/INTERVIEW.md). Performance and the first bottleneck: [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ## Stack
 
@@ -76,12 +127,13 @@ docs/adr/                     architecture decision records
 
 ## Documentation
 
-- [Build plan](docs/BUILD_PLAN.md)
-- [Progress](docs/PROGRESS.md)
-- [Learning notes](docs/learning/)
+- [Interview guide](docs/INTERVIEW.md): pitches, the twelve decisions, failure scenarios, numbers, limitations
+- [Performance](docs/PERFORMANCE.md): load test, first bottleneck
+- [Build plan](docs/BUILD_PLAN.md) and [progress](docs/PROGRESS.md)
+- [Learning notes](docs/learning/README.md): one per phase, with interview questions
 - [Architecture decisions](docs/adr/)
-
-Architecture diagram, live URL and the full decision list arrive in Phase 19.
+- [API requests](docs/api.http) and the demo: `./scripts/demo.sh` (needs a running server)
+- Smoke test for a running server: `./scripts/smoke.sh http://localhost:8080`
 
 ## Deploy the demo for free
 

@@ -1,0 +1,39 @@
+name: Smoke test (live demo)
+
+# Once a day, and on demand from the Actions tab, run the full money flow against the DEPLOYED demo.
+# It stays dormant until the repository variable SMOKE_BASE_URL is set (Settings > Secrets and variables >
+# Actions > Variables), for example https://payforge-xxxx.onrender.com. Optional: SMOKE_WEBHOOK_URL, a public
+# https receiver (for example a free webhook.site address), to also prove a real signed webhook delivery.
+on:
+  schedule:
+    - cron: '17 3 * * *' # 03:17 UTC every day
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Smoke test against the live demo
+    if: ${{ vars.SMOKE_BASE_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE_URL: ${{ vars.SMOKE_BASE_URL }}
+      SMOKE_WEBHOOK_URL: ${{ vars.SMOKE_WEBHOOK_URL }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Free hosting puts an idle service to sleep and needs about a minute to wake it. Wait for the health
+      # check here, so a slow wake-up is not reported as a broken deploy.
+      - name: Wait for the service to wake up
+        run: |
+          for i in $(seq 1 40); do
+            if curl -fsS -m 10 "$BASE_URL/actuator/health" > /dev/null; then echo "up after $i tries"; exit 0; fi
+            sleep 5
+          done
+          echo "::error::$BASE_URL did not become healthy within about 3 minutes"
+          exit 1
+
+      - name: Run the smoke test
+        run: bash scripts/smoke.sh "$BASE_URL"
