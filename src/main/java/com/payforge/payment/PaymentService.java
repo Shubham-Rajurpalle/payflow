@@ -16,6 +16,7 @@ import com.payforge.acquirer.AcquirerTimeoutException;
 import com.payforge.acquirer.AcquirerUnavailableException;
 import com.payforge.acquirer.AuthorizationRequest;
 import com.payforge.acquirer.CardDetails;
+import com.payforge.audit.Auditable;
 import com.payforge.common.error.AcquirerDeclinedException;
 import com.payforge.common.error.UpstreamUnavailableException;
 import com.payforge.common.web.PageResponse;
@@ -65,6 +66,8 @@ public class PaymentService {
 	// ---------- create + authorize ----------
 
 	/** @param onCreated called with the payment's id as soon as it exists (used to link an idempotency key) */
+	@Auditable(value = "PAYMENT_CREATE", resource = "payment", resourceId = "#result.id()",
+			details = "#request.amountPaise() + ' ' + #request.currency()")
 	PaymentResponse create(UUID merchantId, CreatePaymentRequest request, Consumer<UUID> onCreated) {
 		CardDetails card = request.card().toCardDetails();
 		// The fraud check comes first and needs no transaction. The card number is used for the check only.
@@ -128,6 +131,24 @@ public class PaymentService {
 		return tx.failed(paymentId, reason);
 	}
 
+	/** What the dispute module needs to know about the payment it is attaching a dispute to. */
+	public record DisputedPayment(UUID merchantId, long amountPaise) {
+	}
+
+	/**
+	 * A dispute was opened against this payment (called by the dispute module, inside its transaction).
+	 *
+	 * @throws com.payforge.common.error.IllegalTransitionException (409) when the payment cannot be disputed
+	 */
+	public DisputedPayment dispute(UUID paymentId) {
+		return tx.disputed(paymentId);
+	}
+
+	/** The dispute ended: DISPUTE_WON (we keep the money) or DISPUTE_LOST (the bank takes it back). */
+	public void resolveDispute(UUID paymentId, boolean won) {
+		tx.disputeResolved(paymentId, won);
+	}
+
 	/**
 	 * The bank paid this payment out (called by the settlement module).
 	 *
@@ -143,6 +164,7 @@ public class PaymentService {
 
 	// ---------- capture ----------
 
+	@Auditable(value = "PAYMENT_CAPTURE", resource = "payment", resourceId = "#paymentId")
 	PaymentResponse capture(UUID merchantId, UUID paymentId) {
 		// Throws 404 (not this merchant's) or 409 (state does not allow it) before the bank is involved.
 		BankStep step = tx.startCapture(merchantId, paymentId);
@@ -172,6 +194,7 @@ public class PaymentService {
 
 	// ---------- void ----------
 
+	@Auditable(value = "PAYMENT_VOID", resource = "payment", resourceId = "#paymentId")
 	PaymentResponse voidPayment(UUID merchantId, UUID paymentId) {
 		BankStep step = tx.startVoid(merchantId, paymentId);
 		try {
@@ -197,6 +220,8 @@ public class PaymentService {
 
 	// ---------- refund ----------
 
+	@Auditable(value = "PAYMENT_REFUND", resource = "payment", resourceId = "#paymentId",
+			details = "#request.amountPaise() == null ? 'full refund' : #request.amountPaise() + ' paise'")
 	RefundResponse refund(UUID merchantId, UUID paymentId, RefundRequest request) {
 		RefundStep step = tx.startRefund(merchantId, paymentId, request.amountPaise(), request.reason());
 		try {

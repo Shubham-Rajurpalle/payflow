@@ -10,6 +10,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.payforge.audit.Auditable;
 import com.payforge.common.error.InvalidCredentialsException;
 import com.payforge.common.error.ValidationException;
 import com.payforge.merchant.MerchantCredentials;
@@ -59,6 +60,7 @@ public class AuthService {
 	 * store the refresh token). If the second one fails the account still exists and the
 	 * user simply logs in.
 	 */
+	@Auditable("SIGNUP")
 	public TokenPair signup(String email, String password, String businessName) {
 		if (password.getBytes(StandardCharsets.UTF_8).length > BCRYPT_MAX_BYTES) {
 			throw new ValidationException("password must be at most 72 bytes");
@@ -68,6 +70,8 @@ public class AuthService {
 		return issueTokens(merchant.id(), UUID.randomUUID());
 	}
 
+	// No details on purpose: people sometimes type their password into the e-mail box.
+	@Auditable("LOGIN")
 	public TokenPair login(String email, String password) {
 		Optional<MerchantCredentials> found = merchants.findCredentialsByEmail(email);
 		// When the e-mail is unknown we still run BCrypt, against a dummy hash. Otherwise

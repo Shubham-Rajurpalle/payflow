@@ -12,7 +12,7 @@ import {
 import type { CreatedWebhookEndpoint, WebhookDelivery, WebhookEndpoint } from './api'
 import { useLoggedIn } from './session'
 
-const EVENTS = ['payment.authorized', 'payment.captured', 'payment.failed', 'payment.voided', 'refund.succeeded', 'refund.failed']
+const EVENTS = ['payment.authorized', 'payment.captured', 'payment.failed', 'payment.voided', 'payment.settled', 'payment.disputed', 'payment.dispute_won', 'payment.dispute_lost', 'refund.succeeded', 'refund.failed']
 
 function Webhooks() {
   const [endpoints, setEndpoints] = useState<WebhookEndpoint[]>([])

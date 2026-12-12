@@ -182,6 +182,22 @@ class PaymentTransactions {
 		return response;
 	}
 
+	/** Moves the payment to DISPUTED and says whose it is and how much it was (the dispute record needs both). */
+	@Transactional
+	PaymentService.DisputedPayment disputed(UUID paymentId) {
+		Payment payment = loadForUpdate(paymentId);
+		payment.markDisputed(); // IllegalTransitionException (409) for payments that are not paid yet, or already disputed
+		savedAndRecorded(payment, "payment.disputed");
+		return new PaymentService.DisputedPayment(payment.getMerchant().getId(), payment.getAmountPaise());
+	}
+
+	@Transactional
+	void disputeResolved(UUID paymentId, boolean won) {
+		Payment payment = loadForUpdate(paymentId);
+		payment.markDisputeResolved(won);
+		savedAndRecorded(payment, won ? "payment.dispute_won" : "payment.dispute_lost");
+	}
+
 	/** The bank paid this payment out. False when the state does not allow SETTLED (refunded in full, disputed, ...). */
 	@Transactional
 	boolean settled(UUID paymentId) {

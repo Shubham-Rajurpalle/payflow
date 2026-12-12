@@ -53,3 +53,6 @@ databaseChangeLog:
   - include:
       file: changes/015-create-settlement.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/016-create-audit-and-disputes.yaml
+      relativeToChangelogFile: true

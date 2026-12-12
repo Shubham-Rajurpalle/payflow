@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 
+import com.payforge.audit.Auditable;
 import com.payforge.common.error.ConflictException;
 import com.payforge.common.error.NotFoundException;
 import com.payforge.common.error.ValidationException;
@@ -41,6 +42,7 @@ class WebhookService {
 	record Created(Endpoint endpoint, String secret) {
 	}
 
+	@Auditable(value = "WEBHOOK_ENDPOINT_CREATE", resource = "webhook_endpoint", resourceId = "#result.endpoint().id()")
 	Created register(UUID merchantId, String url, String description, List<String> eventTypes) {
 		urlGuard.validate(url);
 		if (store.countEndpoints(merchantId) >= properties.maxEndpointsPerMerchant()) {
@@ -61,6 +63,7 @@ class WebhookService {
 		return store.activeEndpoints(merchantId);
 	}
 
+	@Auditable(value = "WEBHOOK_ENDPOINT_DELETE", resource = "webhook_endpoint", resourceId = "#id")
 	void delete(UUID merchantId, UUID id) {
 		if (!store.deactivate(merchantId, id)) {
 			throw new NotFoundException("Webhook endpoint");
@@ -88,6 +91,7 @@ class WebhookService {
 		return store.deliveries(merchantId, status, Math.max(1, Math.min(limit, 100)));
 	}
 
+	@Auditable(value = "WEBHOOK_DELIVERY_REPLAY", resource = "webhook_delivery", resourceId = "#deliveryId")
 	Delivery replay(UUID merchantId, UUID deliveryId) {
 		Delivery delivery = store.delivery(merchantId, deliveryId).orElseThrow(() -> new NotFoundException("Delivery"));
 		if (!store.replay(merchantId, deliveryId, clock.instant())) {

@@ -240,6 +240,16 @@ public class Payment extends BaseEntity {
 		return amountRefundedPaise == 0 ? PaymentStatus.CAPTURED : PaymentStatus.PARTIALLY_REFUNDED;
 	}
 
+	/** The cardholder's bank is taking the money back: from any paid state to DISPUTED. */
+	public void markDisputed() {
+		transitionTo(PaymentStatus.DISPUTED, "dispute_opened");
+	}
+
+	/** The dispute was decided: true = we keep the money, false = it is taken back. */
+	public void markDisputeResolved(boolean won) {
+		transitionTo(won ? PaymentStatus.DISPUTE_WON : PaymentStatus.DISPUTE_LOST, won ? "dispute_won" : "dispute_lost");
+	}
+
 	public void markFailed(String reason) {
 		transitionTo(PaymentStatus.FAILED, reason);
 		this.failureReason = reason;

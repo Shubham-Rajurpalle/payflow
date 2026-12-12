@@ -60,6 +60,9 @@ class ActivityConsumer implements EventHandler {
 			case "payment.authorized" -> money + " authorized";
 			case "payment.captured" -> money + " captured";
 			case "payment.settled" -> money + " paid out by the bank";
+			case "payment.disputed" -> money + " disputed by the cardholder";
+			case "payment.dispute_won" -> money + " dispute won";
+			case "payment.dispute_lost" -> money + " dispute lost: money taken back";
 			case "payment.voided" -> money + " voided";
 			case "payment.failed" -> money + " failed" + reason(payment);
 			case "refund.succeeded" -> money + " refunded";

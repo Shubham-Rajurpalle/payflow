@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.payforge.audit.Auditable;
 import com.payforge.auth.MerchantPrincipal;
 import com.payforge.common.error.NotFoundException;
 import com.payforge.common.error.ValidationException;
@@ -60,6 +61,7 @@ class FraudController {
 
 	@PostMapping("/rules")
 	@ResponseStatus(HttpStatus.CREATED)
+	@Auditable(value = "FRAUD_RULE_CREATE", resource = "fraud_rule", resourceId = "#result.id()", details = "#request.type() + ' score ' + #request.score()")
 	RuleResponse create(@AuthenticationPrincipal MerchantPrincipal principal, @Valid @RequestBody CreateRuleRequest request) {
 		// Each type needs its own parameters (the database enforces the same, as a last line of defence).
 		switch (request.type()) {
@@ -80,6 +82,7 @@ class FraudController {
 
 	@DeleteMapping("/rules/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
+	@Auditable(value = "FRAUD_RULE_DELETE", resource = "fraud_rule", resourceId = "#id")
 	void delete(@AuthenticationPrincipal MerchantPrincipal principal, @PathVariable UUID id) {
 		if (!store.deleteOwn(principal.merchantId(), id)) {
 			throw new NotFoundException("Rule");

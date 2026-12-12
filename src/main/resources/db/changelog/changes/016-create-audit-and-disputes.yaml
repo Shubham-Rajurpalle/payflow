@@ -1,0 +1,50 @@
+databaseChangeLog:
+  - changeSet:
+      id: 016-create-audit-and-disputes
+      author: payforge
+      changes:
+        - sql:
+            sql: |
+              -- Append-only record of who did what. No foreign keys on purpose: an audit row must survive the
+              -- deletion of the thing it describes, and must never be the reason a business write fails.
+              CREATE TABLE audit_logs (
+                  id             UUID PRIMARY KEY DEFAULT uuidv7(),
+                  occurred_at    TIMESTAMPTZ  NOT NULL DEFAULT now(),
+                  merchant_id    UUID,
+                  actor_type     VARCHAR(20)  NOT NULL,
+                  actor_id       UUID,
+                  action         VARCHAR(60)  NOT NULL,
+                  resource_type  VARCHAR(30),
+                  resource_id    VARCHAR(64),
+                  outcome        VARCHAR(10)  NOT NULL,
+                  error_code     VARCHAR(60),
+                  ip             VARCHAR(45),
+                  details        VARCHAR(500),
+                  CONSTRAINT ck_audit_logs_outcome CHECK (outcome IN ('SUCCESS', 'FAILURE')),
+                  CONSTRAINT ck_audit_logs_actor CHECK (actor_type IN ('DASHBOARD', 'API_KEY', 'ANONYMOUS', 'SYSTEM'))
+              );
+              CREATE INDEX idx_audit_logs_merchant ON audit_logs (merchant_id, id DESC);
+              CREATE INDEX idx_audit_logs_action ON audit_logs (action, id DESC);
+
+              CREATE TABLE disputes (
+                  id             UUID PRIMARY KEY DEFAULT uuidv7(),
+                  external_id    VARCHAR(80)  NOT NULL UNIQUE,
+                  payment_id     UUID         NOT NULL REFERENCES payments (id),
+                  merchant_id    UUID         NOT NULL REFERENCES merchants (id),
+                  amount_paise   BIGINT       NOT NULL,
+                  reason         VARCHAR(30)  NOT NULL,
+                  status         VARCHAR(10)  NOT NULL,
+                  respond_by     TIMESTAMPTZ  NOT NULL,
+                  evidence       TEXT,
+                  evidence_at    TIMESTAMPTZ,
+                  decided_at     TIMESTAMPTZ,
+                  created_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
+                  updated_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
+                  CONSTRAINT ck_disputes_status CHECK (status IN ('OPEN', 'SUBMITTED', 'WON', 'LOST')),
+                  CONSTRAINT ck_disputes_amount CHECK (amount_paise > 0)
+              );
+              -- A payment has at most one dispute that is not finished.
+              CREATE UNIQUE INDEX uq_disputes_one_active_per_payment ON disputes (payment_id)
+                  WHERE status IN ('OPEN', 'SUBMITTED');
+              CREATE INDEX idx_disputes_merchant ON disputes (merchant_id, id DESC);
+              CREATE INDEX idx_disputes_overdue ON disputes (respond_by) WHERE status = 'OPEN';

@@ -12,6 +12,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.payforge.audit.Auditable;
 import com.payforge.common.error.NotFoundException;
 import com.payforge.merchant.MerchantService;
 
@@ -43,6 +44,7 @@ public class ApiKeyService {
 	private final Clock clock;
 
 	@Transactional
+	@Auditable(value = "API_KEY_CREATE", resource = "api_key", resourceId = "#result.id()", details = "'name=' + #name")
 	public CreatedApiKeyResponse create(UUID merchantId, String name) {
 		String keyId = SecretTokens.random(KEY_ID_PREFIX, 16);
 		String secret = SecretTokens.random(SECRET_PREFIX, 32);
@@ -61,6 +63,7 @@ public class ApiKeyService {
 	 * of which key existed when. Revoking twice is not an error.
 	 */
 	@Transactional
+	@Auditable(value = "API_KEY_REVOKE", resource = "api_key", resourceId = "#apiKeyId")
 	public void revoke(UUID merchantId, UUID apiKeyId) {
 		ApiKey key = apiKeys.findByIdAndMerchantId(apiKeyId, merchantId)
 			.orElseThrow(() -> new NotFoundException("API key"));

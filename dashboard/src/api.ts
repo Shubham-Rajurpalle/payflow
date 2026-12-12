@@ -440,3 +440,38 @@ export const fetchSettlementRecords = () => request<SettlementRecord[]>('/api/v1
 // Dev and demo only: the pretend bank writes today's file and we reconcile it (what the 02:00 job does).
 export const runSettlementNow = (anomalies: boolean) =>
   request<BatchResult>('/api/v1/dev/settlement/run', { method: 'POST', auth: true, body: { anomalies } })
+
+export interface DisputeItem {
+  id: string
+  paymentId: string
+  amountPaise: number
+  reason: string
+  status: string
+  respondBy: string
+  evidence: string | null
+  decidedAt: string | null
+  createdAt: string
+}
+
+export interface AuditItem {
+  id: string
+  occurredAt: string
+  actorType: string
+  action: string
+  resourceType: string | null
+  resourceId: string | null
+  outcome: string
+  errorCode: string | null
+  ip: string | null
+  details: string | null
+}
+
+export const fetchDisputes = () => request<DisputeItem[]>('/api/v1/disputes?limit=30', { auth: true })
+export const submitDisputeEvidence = (id: string, evidence: string) =>
+  request<DisputeItem>(`/api/v1/disputes/${id}/evidence`, { method: 'POST', auth: true, body: { evidence } })
+// Dev and demo only: the pretend bank opens and decides disputes on this merchant's own payments.
+export const simulateDispute = (paymentId: string, reason: string) =>
+  request<DisputeItem>('/api/v1/dev/disputes/open', { method: 'POST', auth: true, body: { paymentId, reason } })
+export const simulateDisputeDecision = (id: string, outcome: 'WON' | 'LOST') =>
+  request<DisputeItem>(`/api/v1/dev/disputes/${id}/decide`, { method: 'POST', auth: true, body: { outcome } })
+export const fetchAuditLog = () => request<AuditItem[]>('/api/v1/audit-logs?limit=50', { auth: true })

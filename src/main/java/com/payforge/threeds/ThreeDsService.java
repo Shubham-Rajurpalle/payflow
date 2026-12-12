@@ -178,15 +178,17 @@ public class ThreeDsService {
 	/** Challenges that ended but whose payment has not been told yet (a crash between the two steps). */
 	@Transactional(readOnly = true)
 	public List<Unsettled> unsettled() {
-		Instant before = clock.instant().minus(properties.recoveryGrace());
+		// updated_at is written by the DATABASE clock (now()), so it is compared with the database clock too. Mixing it
+		// with this application's clock made the test flaky: a database container whose clock runs a few ms ahead of the
+		// host made a just-finished session look "from the future" and the safety net skipped it.
 		return jdbc.query("""
 				SELECT id, payment_id, status, card_cipher FROM three_ds_sessions
-				WHERE NOT settled AND status <> 'PENDING' AND updated_at <= ?
+				WHERE NOT settled AND status <> 'PENDING' AND updated_at <= now() - ? * interval '1 millisecond'
 				""", (rs, n) -> {
 			String stored = rs.getString("card_cipher");
 			return new Unsettled(rs.getObject("id", UUID.class), rs.getObject("payment_id", UUID.class),
 					rs.getString("status"), stored == null ? null : unpack(cipher.decrypt(stored)));
-		}, java.sql.Timestamp.from(before));
+		}, properties.recoveryGrace().toMillis());
 	}
 
 	/** The payment now reflects the ending: forget the card for good. */
