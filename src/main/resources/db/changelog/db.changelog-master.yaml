@@ -44,3 +44,6 @@ databaseChangeLog:
   - include:
       file: changes/012-merchants-plan.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/013-uuidv7-compat-and-outbox-seq.yaml
+      relativeToChangelogFile: true

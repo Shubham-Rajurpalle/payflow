@@ -1,0 +1,60 @@
+# Render "Blueprint": click-through deploy of the whole demo on Render's FREE plans (see docs/deploy.md).
+# One web service (API + dashboard in one Docker image), one Postgres, one Redis-compatible Key Value store.
+# Nothing here is a secret: passwords and connection strings are created by Render and handed over below.
+databases:
+  - name: payforge-db
+    plan: free
+    databaseName: payforge
+    user: payforge
+
+services:
+  - type: keyvalue
+    name: payforge-cache
+    plan: free
+    # Reachable only from inside Render's private network (no public access).
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
+
+  - type: web
+    name: payforge
+    runtime: docker
+    plan: free
+    # The free web service sleeps after ~15 minutes without traffic; the first request then takes about a minute.
+    healthCheckPath: /actuator/health
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: demo
+      - key: DB_HOST
+        fromDatabase:
+          name: payforge-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: payforge-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: payforge-db
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: payforge-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: payforge-db
+          property: password
+      - key: DB_PARAMS
+        value: "?sslmode=require"
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: payforge-cache
+          property: connectionString
+      # Random values created once by Render (256-bit, Base64): exactly the shape these secrets need.
+      - key: JWT_SECRET
+        generateValue: true
+      - key: WEBHOOK_SECRET_KEY
+        generateValue: true
+      - key: IDEMPOTENCY_HASH_SECRET
+        generateValue: true

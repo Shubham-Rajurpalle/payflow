@@ -55,3 +55,12 @@ jobs:
       - run: npm run lint
       # "build" runs the TypeScript compiler first, so type errors fail CI.
       - run: npm run build
+
+  image:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      # Build only (no push): proves the Dockerfile and the dashboard-in-jar packaging keep working.
+      - run: docker build -t payforge:ci .

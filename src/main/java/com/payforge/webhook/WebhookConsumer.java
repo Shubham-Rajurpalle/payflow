@@ -5,10 +5,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.payforge.outbox.EventHandler;
 import com.payforge.outbox.ProcessedEvents;
 import com.payforge.webhook.WebhookStore.Endpoint;
 
@@ -28,7 +28,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @RequiredArgsConstructor
 @Slf4j
-class WebhookConsumer {
+class WebhookConsumer implements EventHandler {
 
 	static final String CONSUMER = "webhook-dispatcher";
 
@@ -40,9 +40,9 @@ class WebhookConsumer {
 
 	private final Clock clock;
 
-	@KafkaListener(topics = "${payforge.outbox.topic:payforge.payment-events}", groupId = CONSUMER)
+	@Override
 	@Transactional
-	void on(String message) {
+	public void handle(String message) {
 		JsonNode event = json.readTree(message);
 		UUID eventId = UUID.fromString(event.get("id").asString());
 		if (!processed.firstTime(CONSUMER, eventId)) {

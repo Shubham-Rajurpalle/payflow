@@ -149,9 +149,9 @@ class WebhookStore {
 	@Transactional(readOnly = true)
 	List<Delivery> deliveries(UUID merchantId, String status, int limit) {
 		return status == null
-				? jdbc.query("SELECT * FROM webhook_deliveries WHERE merchant_id = ? ORDER BY id DESC LIMIT ?",
+				? jdbc.query("SELECT * FROM webhook_deliveries WHERE merchant_id = ? ORDER BY created_at DESC, id DESC LIMIT ?",
 						DELIVERY, merchantId, limit)
-				: jdbc.query("SELECT * FROM webhook_deliveries WHERE merchant_id = ? AND status = ? ORDER BY id DESC LIMIT ?",
+				: jdbc.query("SELECT * FROM webhook_deliveries WHERE merchant_id = ? AND status = ? ORDER BY created_at DESC, id DESC LIMIT ?",
 						DELIVERY, merchantId, status, limit);
 	}
 

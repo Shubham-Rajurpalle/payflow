@@ -1,0 +1,35 @@
+databaseChangeLog:
+  - changeSet:
+      id: 013-uuidv7-compat-and-outbox-seq
+      author: payforge
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              -- PostgreSQL 18 has uuidv7() built in. Older managed databases (free tiers are often 16 or 17) do not.
+              -- Create an equivalent ONLY when the function is missing, so on 18 the built-in one is used untouched.
+              -- (48-bit millisecond timestamp, version bits set to 7, rest random.)
+              DO $do$
+              BEGIN
+                IF NOT EXISTS (SELECT 1 FROM pg_proc WHERE proname = 'uuidv7') THEN
+                  CREATE FUNCTION uuidv7() RETURNS uuid LANGUAGE sql VOLATILE AS $fn$
+                    SELECT encode(
+                      set_bit(set_bit(
+                        overlay(uuid_send(gen_random_uuid())
+                                PLACING substring(int8send(floor(extract(epoch FROM clock_timestamp()) * 1000)::bigint) FROM 3)
+                                FROM 1 FOR 6),
+                        52, 1), 53, 1),
+                      'hex')::uuid
+                  $fn$;
+                END IF;
+              END
+              $do$;
+        - sql:
+            sql: |
+              -- Order events by a sequence, not by the uuid: a sequence value is assigned strictly in insert order,
+              -- whatever the uuid generator does within one millisecond. Events of one payment are inserted by
+              -- transactions that run one after another (the payment row is locked), so seq order = causal order.
+              ALTER TABLE outbox_events ADD COLUMN seq BIGINT GENERATED ALWAYS AS IDENTITY;
+              CREATE UNIQUE INDEX uq_outbox_events_seq ON outbox_events (seq);
+              DROP INDEX idx_outbox_events_pending;
+              CREATE INDEX idx_outbox_events_pending ON outbox_events (seq) WHERE status = 'PENDING';

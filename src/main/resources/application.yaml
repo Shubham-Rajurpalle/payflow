@@ -82,6 +82,8 @@ payforge:
     # Browser origins allowed to call the API (CORS). Empty = no cross-origin browser calls.
     allowed-origins: []
   outbox:
+    # kafka (default) or inprocess: see EventTransport. inprocess needs no broker (small/free deployments).
+    transport: kafka
     topic: payforge.payment-events
     # Wait 1 s before the 2nd try, 2 s before the 3rd, ... up to 5 minutes; 10 failures = poison.
     backoff-base: 1s

@@ -96,3 +96,10 @@ Shubham asked for all phases to be built back to back without stopping for revie
 - A local PostgreSQL already uses port 5432, so the compose Postgres is published on **5433**.
 - Docker Desktop crashed when Claude Code launched it directly (it could not manage its socket files under `AppData\Local\Docker\run`). Started from the Start menu, or through Explorer, it works.
 - Windows reports the time zone as `Asia/Calcutta`, which Postgres 18 rejects. The app and tests force UTC (see the learning note).
+
+## Deployment (done after Phase 9)
+
+- `Dockerfile` (dashboard + API in one image), `compose.demo.yaml`, `render.yaml`, [docs/deploy.md](deploy.md), profile `demo`.
+- In-process event transport (ADR 007) so no Kafka is needed on free hosting; migration 013 adds a `uuidv7()` look-alike for Postgres 16/17 and orders the outbox by a sequence.
+- Verified locally: image builds, runs in a 512 MB limit on Postgres 16, signup -> API key -> payment -> activity feed all work.
+- NOT done yet (needs the owner's sign-in): the actual Render/Neon/Upstash account steps.

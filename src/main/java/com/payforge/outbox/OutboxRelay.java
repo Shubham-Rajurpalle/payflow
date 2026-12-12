@@ -10,11 +10,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 
-import org.apache.kafka.clients.producer.ProducerRecord;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -56,7 +53,7 @@ public class OutboxRelay {
 
 	private final JdbcTemplate jdbc;
 
-	private final KafkaTemplate<String, String> kafka;
+	private final EventTransport transport;
 
 	private final OutboxProperties properties;
 
@@ -66,10 +63,10 @@ public class OutboxRelay {
 
 	private final TransactionTemplate tx;
 
-	OutboxRelay(JdbcTemplate jdbc, KafkaTemplate<String, String> kafka, OutboxProperties properties, JsonMapper json,
+	OutboxRelay(JdbcTemplate jdbc, EventTransport transport, OutboxProperties properties, JsonMapper json,
 			Clock clock, PlatformTransactionManager transactionManager) {
 		this.jdbc = jdbc;
-		this.kafka = kafka;
+		this.transport = transport;
 		this.properties = properties;
 		this.json = json;
 		this.clock = clock;
@@ -129,8 +126,8 @@ public class OutboxRelay {
 				  AND NOT EXISTS (SELECT 1 FROM outbox_events earlier
 				                  WHERE earlier.aggregate_id = e.aggregate_id
 				                    AND earlier.status = 'PENDING'
-				                    AND earlier.id < e.id)
-				ORDER BY e.id
+				                    AND earlier.seq < e.seq)
+				ORDER BY e.seq
 				LIMIT ?
 				FOR UPDATE OF e SKIP LOCKED
 				""",
@@ -145,13 +142,7 @@ public class OutboxRelay {
 		// The message is an envelope: consumers get a stable id (for de-duplication), the type and the data.
 		String value = json.writeValueAsString(new Envelope(row.id(), row.merchantId(), row.eventType(),
 				row.createdAt().toInstant(), json.readTree(row.payload())));
-		ProducerRecord<String, String> record = new ProducerRecord<>(properties.topic(),
-				row.aggregateId().toString(), value);
-		// Also as headers, so a consumer can route or de-duplicate without parsing the body.
-		record.headers().add("event-id", row.id().toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-		record.headers().add("event-type", row.eventType().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-		// Wait for the acknowledgement (acks=all): "sent" is not "stored".
-		kafka.send(record).get(properties.sendTimeout().toMillis(), TimeUnit.MILLISECONDS);
+		transport.send(row.aggregateId().toString(), row.id().toString(), row.eventType(), value);
 	}
 
 	private void recordFailure(Row row, Exception ex, Instant now) {

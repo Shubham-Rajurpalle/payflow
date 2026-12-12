@@ -82,3 +82,7 @@ docs/adr/                     architecture decision records
 - [Architecture decisions](docs/adr/)
 
 Architecture diagram, live URL and the full decision list arrive in Phase 19.
+
+## Deploy the demo for free
+
+`docker compose -f compose.demo.yaml up --build` runs the whole thing locally (one container for API and dashboard, Postgres 16, Redis, no Kafka). [docs/deploy.md](docs/deploy.md) explains the free, no-card hosting options (`render.yaml` is a one-click Render blueprint).

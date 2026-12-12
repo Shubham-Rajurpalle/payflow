@@ -58,6 +58,9 @@ public class SecurityConfig {
 				.requestMatchers(HttpMethod.GET, "/api/v1/meta", "/api/v1/payment-states", "/api/v1/test-cards")
 				.permitAll()
 				.requestMatchers("/swagger-ui", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
+				// The dashboard (static files) when it is served by this application. Public by nature: it is code,
+				// no data. Its pages use #-routes, so there is no other path to open.
+				.requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/favicon.svg").permitAll()
 				// You cannot be asked for a token in order to get your first token.
 				.requestMatchers(HttpMethod.POST, "/api/v1/auth/signup", "/api/v1/auth/login",
 						"/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()

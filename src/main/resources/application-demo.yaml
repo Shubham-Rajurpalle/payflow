@@ -1,0 +1,46 @@
+# demo: a small public deployment on free hosting (one container, a managed Postgres, a managed Redis,
+# NO Kafka and NO real bank). It differs from prod in exactly these ways:
+#   - events travel in-process instead of through Kafka (see EventTransport),
+#   - the pretend bank (FakeAcquirer) is active, so the test cards and the "bank simulator" work,
+#   - API docs stay on so people can try the API,
+#   - the dashboard is served by this same application (same origin: no CORS needed).
+# Every secret still comes from an environment variable. Nothing here is a default secret.
+spring:
+  datasource:
+    # Pieces instead of one URL, because hosts hand out host/user/password separately.
+    # DB_PARAMS is for things like ?sslmode=require (Neon and most managed databases need it).
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME}${DB_PARAMS:}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      # A free database allows few connections; this application needs far fewer than the default 10 per instance.
+      maximum-pool-size: ${DB_POOL_SIZE:8}
+  data:
+    redis:
+      # redis://host:6379 or rediss://:password@host:6379 (TLS). One value, so every provider fits.
+      url: ${REDIS_URL}
+
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: native
+  tomcat:
+    threads:
+      # A small container: cap the request threads (the default 200 would each reserve stack memory).
+      max: 40
+
+logging:
+  structured:
+    format:
+      console: ecs
+
+payforge:
+  outbox:
+    transport: inprocess
+  security:
+    jwt:
+      secret: ${JWT_SECRET}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+  idempotency:
+    hash-secret: ${IDEMPOTENCY_HASH_SECRET}
+  webhook:
+    secret-key: ${WEBHOOK_SECRET_KEY}

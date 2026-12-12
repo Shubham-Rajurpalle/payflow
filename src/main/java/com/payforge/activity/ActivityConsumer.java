@@ -3,10 +3,10 @@ package com.payforge.activity;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.payforge.outbox.EventHandler;
 import com.payforge.outbox.ProcessedEvents;
 
 import lombok.RequiredArgsConstructor;
@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @RequiredArgsConstructor
 @Slf4j
-class ActivityConsumer {
+class ActivityConsumer implements EventHandler {
 
 	static final String CONSUMER = "dashboard-notifier";
 
@@ -32,11 +32,9 @@ class ActivityConsumer {
 
 	private final JsonMapper json;
 
-	// The group id names this consumer's position in the topic; a second consumer (webhooks) uses another group
-	// and receives every event independently.
-	@KafkaListener(topics = "${payforge.outbox.topic:payforge.payment-events}", groupId = CONSUMER)
+	@Override
 	@Transactional
-	void on(String message) {
+	public void handle(String message) {
 		JsonNode event = json.readTree(message);
 		UUID eventId = UUID.fromString(event.get("id").asString());
 		if (!processed.firstTime(CONSUMER, eventId)) {

@@ -252,7 +252,7 @@ class OutboxTests {
 	}
 
 	private List<String> eventTypes(UUID aggregate) {
-		return jdbc.queryForList("SELECT event_type FROM outbox_events WHERE aggregate_id = ? ORDER BY id", String.class,
+		return jdbc.queryForList("SELECT event_type FROM outbox_events WHERE aggregate_id = ? ORDER BY seq", String.class,
 				aggregate);
 	}
 

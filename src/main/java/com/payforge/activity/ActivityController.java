@@ -32,7 +32,7 @@ class ActivityController {
 		int capped = Math.max(1, Math.min(limit, 100));
 		return jdbc.query("""
 				SELECT id, payment_id, event_type, summary, created_at FROM merchant_activity
-				WHERE merchant_id = ? ORDER BY id DESC LIMIT ?
+				WHERE merchant_id = ? ORDER BY created_at DESC, id DESC LIMIT ?
 				""", (rs, n) -> new ActivityItem(rs.getObject("id", UUID.class), rs.getObject("payment_id", UUID.class),
 				rs.getString("event_type"), rs.getString("summary"), rs.getTimestamp("created_at").toInstant()),
 				principal.merchantId(), capped);

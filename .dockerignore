@@ -1,0 +1,9 @@
+target
+.git
+.github
+.idea
+.env
+dashboard/node_modules
+dashboard/dist
+docs
+*.md
