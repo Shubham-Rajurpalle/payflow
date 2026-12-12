@@ -35,6 +35,9 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 	@Query("select p from Payment p where p.id = :id and p.merchant.id = :merchantId")
 	Optional<Payment> findByIdAndMerchantIdForUpdate(@Param("id") UUID id, @Param("merchantId") UUID merchantId);
 
+	List<Payment> findByStatusInAndUpdatedAtBefore(java.util.Collection<PaymentStatus> statuses, java.time.Instant before,
+			Limit limit);
+
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select p from Payment p where p.id = :id")
 	Optional<Payment> findByIdForUpdate(@Param("id") UUID id);

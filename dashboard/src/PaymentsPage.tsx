@@ -13,6 +13,7 @@ import {
 } from './api'
 import type { ActivityItem, HistoryEvent, Payment, TestCard } from './api'
 import { useLoggedIn } from './session'
+import BankCard from './BankCard'
 
 const STATUSES = ['', 'AUTHORIZED', 'CAPTURED', 'FAILED', 'VOIDED', 'PARTIALLY_REFUNDED', 'REFUNDED', 'PROCESSING', 'CAPTURE_PENDING']
 
@@ -95,6 +96,8 @@ function Payments() {
 
   return (
     <>
+      <BankCard />
+
       <section className="card">
         <div className="card-head">
           <h2>Create a payment</h2>

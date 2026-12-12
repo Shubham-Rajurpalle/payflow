@@ -162,6 +162,24 @@ class PaymentTransactions {
 		return savedAndRecorded(refund, payment, "refund.failed");
 	}
 
+	// ---------- resolver ----------
+
+	/** What the resolver must ask the bank about: one entry per operation whose outcome is still unknown. */
+	record Unresolved(UUID paymentId, PaymentStatus status, UUID refundId) {
+	}
+
+	@Transactional(readOnly = true)
+	List<Unresolved> unresolved(java.time.Instant olderThan, int limit) {
+		List<Unresolved> result = new java.util.ArrayList<>();
+		payments.findByStatusInAndUpdatedAtBefore(
+				List.of(PaymentStatus.PROCESSING, PaymentStatus.CAPTURE_PENDING, PaymentStatus.VOID_PENDING), olderThan,
+				Limit.of(limit))
+			.forEach(p -> result.add(new Unresolved(p.getId(), p.getStatus(), null)));
+		refunds.findByStatusAndUpdatedAtBefore(RefundStatus.PENDING, olderThan, Limit.of(limit))
+			.forEach(r -> result.add(new Unresolved(r.getPayment().getId(), PaymentStatus.REFUND_INITIATED, r.getId())));
+		return result;
+	}
+
 	// ---------- reads ----------
 
 	@Transactional(readOnly = true)

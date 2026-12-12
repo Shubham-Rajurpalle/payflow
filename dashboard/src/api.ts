@@ -341,3 +341,15 @@ export async function probeRateLimit(count: number): Promise<RateLimitProbe> {
     millis: Math.round(performance.now() - started),
   }
 }
+
+export interface BankHealth {
+  circuit: string
+  failureRatePercent: number
+  callsInWindow: number
+  refusedByCircuit: number
+  freeBulkheadSlots: number
+}
+
+export const fetchBankHealth = () => request<BankHealth>('/api/v1/acquirer/status', { auth: true })
+export const setBankMode = (mode: string) =>
+  request<{ mode: string }>('/api/v1/dev/acquirer/mode', { method: 'POST', auth: true, body: { mode } })
