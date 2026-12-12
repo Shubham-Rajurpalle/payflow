@@ -2,7 +2,7 @@
 
 A payment gateway (think Razorpay or Stripe) that merchants integrate with through a REST API. Built phase by phase as a learning and portfolio project: every decision is written down in `docs/`.
 
-**Status:** Phase 14 of 19 is done (auth, API keys, payments API with a fake bank, refunds, idempotency keys, row locking, outbox + Kafka events, signed webhooks, rate limiting, resilient bank calls, fraud rules and 3-D Secure, settlement and reconciliation, audit log and disputes, metrics and tracing, live dashboard). See [docs/PROGRESS.md](docs/PROGRESS.md).
+**Status:** Phase 16 of 19 is done (auth, API keys, payments API with a fake bank, refunds, idempotency keys, row locking, outbox + Kafka events, signed webhooks, rate limiting, resilient bank calls, fraud rules and 3-D Secure, settlement and reconciliation, audit log and disputes, metrics and tracing, live dashboard, API docs and a demo script, a load test with a written bottleneck analysis). See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Stack
 

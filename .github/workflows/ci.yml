@@ -34,6 +34,16 @@ jobs:
       # real Postgres, Redis and Kafka here exactly as it does on a laptop.
       - run: ./mvnw -B -ntp verify
 
+      # The raw job log needs a GitHub login to read. Annotations are visible to everyone (and to the
+      # API), so a failing test is reported there by name with the first lines of its error.
+      - name: Report failed tests
+        if: failure()
+        run: |
+          for f in $(grep -l -E '<<< (FAILURE|ERROR)!' target/surefire-reports/*.txt target/failsafe-reports/*.txt 2>/dev/null); do
+            msg=$(grep -E -A3 '<<< (FAILURE|ERROR)!' "$f" | head -c 900 | tr '\n%' '  ')
+            echo "::error title=$(basename "$f" .txt)::${msg}"
+          done
+
   dashboard:
     name: Dashboard (lint + build)
     runs-on: ubuntu-latest

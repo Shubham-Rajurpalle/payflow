@@ -21,9 +21,9 @@ Last updated: 2026-12-12
 | 12 | Audit log and disputes | Done | [12-audit-and-disputes.md](learning/12-audit-and-disputes.md) |
 | 13 | Observability | Done | [13-observability.md](learning/13-observability.md) |
 | 14 | Merchant dashboard | Done | [14-live-dashboard.md](learning/14-live-dashboard.md) |
-| 15 | API docs and the demo | Next | |
-| 16 | Load test | | |
-| 17 | Deployment | | |
+| 15 | API docs and the demo | Done | [15-api-docs-and-demo.md](learning/15-api-docs-and-demo.md), [api.http](api.http) |
+| 16 | Load test | Done | [16-load-test.md](learning/16-load-test.md), [PERFORMANCE.md](PERFORMANCE.md) |
+| 17 | Deployment | Next | [deploy.md](deploy.md) (the free-tier package exists; the hosting sign-ins are the owner's) |
 | 18 | Production verification | | |
 | 19 | Final documentation | | |
 

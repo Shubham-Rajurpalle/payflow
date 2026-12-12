@@ -1,0 +1,122 @@
+### PayForge API: requests you can run from IntelliJ / VS Code (REST Client) against a local dev server.
+### Start it first:  ./mvnw spring-boot:run   (profile dev, http://localhost:8080)
+### Swagger UI (dev and demo only): http://localhost:8080/swagger-ui
+
+@host = http://localhost:8080
+
+### 1. Sign up (returns accessToken + refreshToken)
+# @name signup
+POST {{host}}/api/v1/auth/signup
+Content-Type: application/json
+
+{ "email": "shop@example.com", "password": "correct-horse-battery", "businessName": "Demo Shop" }
+
+###
+@token = {{signup.response.body.accessToken}}
+
+### 2. Create an API key (the secret is shown ONCE). Needs the dashboard login token, not another API key.
+# @name key
+POST {{host}}/api/v1/api-keys
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "my server" }
+
+###
+@secret = {{key.response.body.secret}}
+
+### 3. Create a payment. The Idempotency-Key makes a retry safe: the same key and body returns the first result.
+# @name payment
+POST {{host}}/api/v1/payments
+Authorization: Bearer {{secret}}
+Idempotency-Key: order-1001-attempt-1
+Content-Type: application/json
+
+{
+  "amountPaise": 49900,
+  "currency": "INR",
+  "description": "Order #1001",
+  "card": { "number": "4111111111111111", "expMonth": 12, "expYear": 2035, "cvv": "123" }
+}
+
+###
+@paymentId = {{payment.response.body.id}}
+
+### 4. Send the SAME request again: same payment, response header "Idempotent-Replayed: true", no second charge.
+POST {{host}}/api/v1/payments
+Authorization: Bearer {{secret}}
+Idempotency-Key: order-1001-attempt-1
+Content-Type: application/json
+
+{
+  "amountPaise": 49900,
+  "currency": "INR",
+  "description": "Order #1001",
+  "card": { "number": "4111111111111111", "expMonth": 12, "expYear": 2035, "cvv": "123" }
+}
+
+### 5. Same key, DIFFERENT body: refused (422), never silently reused.
+POST {{host}}/api/v1/payments
+Authorization: Bearer {{secret}}
+Idempotency-Key: order-1001-attempt-1
+Content-Type: application/json
+
+{
+  "amountPaise": 99900,
+  "currency": "INR",
+  "card": { "number": "4111111111111111", "expMonth": 12, "expYear": 2035, "cvv": "123" }
+}
+
+### 6. Look at it, and at its history of states
+GET {{host}}/api/v1/payments/{{paymentId}}
+Authorization: Bearer {{secret}}
+
+###
+GET {{host}}/api/v1/payments/{{paymentId}}/history
+Authorization: Bearer {{secret}}
+
+### 7. Capture (takes the money)
+POST {{host}}/api/v1/payments/{{paymentId}}/capture
+Authorization: Bearer {{secret}}
+Idempotency-Key: order-1001-capture
+
+### 8. Refund part of it (leave out amountPaise for a full refund)
+POST {{host}}/api/v1/payments/{{paymentId}}/refunds
+Authorization: Bearer {{secret}}
+Idempotency-Key: order-1001-refund-1
+Content-Type: application/json
+
+{ "amountPaise": 10000 }
+
+### 9. List with cursor pagination and a status filter
+GET {{host}}/api/v1/payments?status=PARTIALLY_REFUNDED&limit=10
+Authorization: Bearer {{secret}}
+
+### 10. Register a webhook endpoint (dev allows http://localhost; production needs https and refuses private addresses)
+POST {{host}}/api/v1/webhook-endpoints
+Authorization: Bearer {{secret}}
+Content-Type: application/json
+
+{ "url": "http://localhost:9999/hook", "description": "local echo" }
+
+### 11. Test cards and every payment state (public)
+GET {{host}}/api/v1/test-cards
+
+###
+GET {{host}}/api/v1/payment-states
+
+### 12. Settlement, disputes, audit log
+GET {{host}}/api/v1/settlements/report
+Authorization: Bearer {{secret}}
+
+###
+GET {{host}}/api/v1/disputes
+Authorization: Bearer {{secret}}
+
+###
+GET {{host}}/api/v1/audit-logs?limit=20
+Authorization: Bearer {{token}}
+
+### 13. Metrics (needs the scrape token; dev token shown)
+GET {{host}}/actuator/prometheus
+X-Metrics-Token: dev-metrics-token
