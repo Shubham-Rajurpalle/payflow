@@ -1,0 +1,34 @@
+# Optional: Prometheus + Grafana for the metrics PayForge exposes.
+#
+#   ./mvnw spring-boot:run            (the app on your machine, profile dev, port 8080)
+#   docker compose -f compose.observability.yaml up -d
+#   Grafana     http://localhost:3000   (login admin / admin; dashboard "PayForge" is already there)
+#   Prometheus  http://localhost:9090   (Status > Targets: payforge should be UP)
+#
+# The scrape token below is the dev one (application-dev.yaml). A real deployment sets METRICS_TOKEN and edits
+# ops/prometheus/prometheus.yml to match.
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./ops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus

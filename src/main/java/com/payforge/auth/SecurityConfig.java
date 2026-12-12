@@ -17,6 +17,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
+import com.payforge.observability.MetricsTokenAuthorization;
 import com.payforge.ratelimit.RateLimitFilterFactory;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
@@ -37,7 +38,8 @@ public class SecurityConfig {
 
 	@Bean
 	SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwt, ApiKeyService apiKeys,
-			ProblemDetailSecurityHandlers problemHandlers, RateLimitFilterFactory rateLimit) throws Exception {
+			ProblemDetailSecurityHandlers problemHandlers, RateLimitFilterFactory rateLimit,
+			MetricsTokenAuthorization metricsAccess) throws Exception {
 		MerchantAuthenticationFilter authentication = new MerchantAuthenticationFilter(jwt, apiKeys, problemHandlers);
 		return http
 			// CSRF attacks ride on cookies the browser attaches automatically. This API
@@ -55,6 +57,8 @@ public class SecurityConfig {
 			.authorizeHttpRequests(auth -> auth
 				// Rules are checked top to bottom; the first match wins.
 				.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
+				// Metrics describe the whole system: only a scraper that knows the token may read them.
+				.requestMatchers("/actuator/prometheus").access(metricsAccess)
 				.requestMatchers(HttpMethod.GET, "/api/v1/meta", "/api/v1/payment-states", "/api/v1/test-cards")
 				.permitAll()
 				.requestMatchers("/swagger-ui", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()

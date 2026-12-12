@@ -19,7 +19,7 @@ Last updated: 2026-12-12
 | 10 | Fraud rules and 3-D Secure | Done | [10-fraud-and-3ds.md](learning/10-fraud-and-3ds.md) |
 | 11 | Settlement and reconciliation | Done | [11-settlement.md](learning/11-settlement.md) |
 | 12 | Audit log and disputes | Done | [12-audit-and-disputes.md](learning/12-audit-and-disputes.md) |
-| 13 | Observability | Next | |
+| 13 | Observability | Done | [13-observability.md](learning/13-observability.md) |
 | 14 | Merchant dashboard | Started early (status, payment states, login, API keys, payments) | |
 | 15 | API docs and the demo | | |
 | 16 | Load test | | |

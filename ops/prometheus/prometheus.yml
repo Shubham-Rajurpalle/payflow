@@ -1,0 +1,13 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: payforge
+    metrics_path: /actuator/prometheus
+    # The metrics endpoint wants this header (see MetricsTokenAuthorization). Dev token only.
+    http_headers:
+      X-Metrics-Token:
+        values: [dev-metrics-token]
+    static_configs:
+      # The app runs on the host machine, outside Docker.
+      - targets: ["host.docker.internal:8080"]

@@ -161,6 +161,20 @@
 			<artifactId>testcontainers-kafka</artifactId>
 			<scope>test</scope>
 		</dependency>
+		<!-- Metrics in Prometheus text format at /actuator/prometheus. -->
+		<dependency>
+			<groupId>io.micrometer</groupId>
+			<artifactId>micrometer-registry-prometheus</artifactId>
+		</dependency>
+		<!-- Trace and span ids (W3C traceparent) in every log line and response. Brave is the light tracer: no exporter. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-micrometer-tracing-brave</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>io.micrometer</groupId>
+			<artifactId>micrometer-tracing-bridge-brave</artifactId>
+		</dependency>
 		<!-- Spring AOP + AspectJ annotations (@Aspect, @Around): the audit log is written by an aspect. -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

@@ -7,6 +7,9 @@ logging:
     com.payforge: DEBUG
 
 payforge:
+  metrics:
+    token: test-metrics-token
+    summary-enabled: true
   security:
     jwt:
       # Test-only key (Base64 of 48 bytes). Never used anywhere else.
@@ -59,3 +62,10 @@ payforge:
       window-size: 100000
       retry-wait: 1ms
       timeout: 5s
+
+management:
+  prometheus:
+    metrics:
+      export:
+        # Spring Boot's test support switches every metrics exporter off. Switch this one back on: the metrics are tested.
+        enabled: true

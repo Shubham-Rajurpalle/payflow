@@ -28,6 +28,9 @@ logging:
       console: ecs
 
 payforge:
+  metrics:
+    # Required for Prometheus to scrape; empty means /actuator/prometheus is closed to everyone.
+    token: ${METRICS_TOKEN:}
   security:
     jwt:
       # Base64 of at least 32 random bytes:  openssl rand -base64 32

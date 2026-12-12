@@ -25,6 +25,7 @@ import com.payforge.fraud.RiskAssessment;
 import com.payforge.payment.PaymentTransactions.BankStep;
 import com.payforge.payment.PaymentTransactions.RefundStep;
 
+import io.micrometer.core.instrument.Timer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -57,6 +58,8 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class PaymentService {
 
+	private final PaymentMetrics metrics;
+
 	private final PaymentTransactions tx;
 
 	private final AcquirerClient acquirer;
@@ -69,6 +72,12 @@ public class PaymentService {
 	@Auditable(value = "PAYMENT_CREATE", resource = "payment", resourceId = "#result.id()",
 			details = "#request.amountPaise() + ' ' + #request.currency()")
 	PaymentResponse create(UUID merchantId, CreatePaymentRequest request, Consumer<UUID> onCreated) {
+		PaymentResponse payment = doCreate(merchantId, request, onCreated);
+		metrics.created(payment.status());
+		return payment;
+	}
+
+	private PaymentResponse doCreate(UUID merchantId, CreatePaymentRequest request, Consumer<UUID> onCreated) {
 		CardDetails card = request.card().toCardDetails();
 		// The fraud check comes first and needs no transaction. The card number is used for the check only.
 		RiskAssessment risk = fraud.assess(merchantId, request.amountPaise(), card.number());
@@ -166,6 +175,23 @@ public class PaymentService {
 
 	@Auditable(value = "PAYMENT_CAPTURE", resource = "payment", resourceId = "#paymentId")
 	PaymentResponse capture(UUID merchantId, UUID paymentId) {
+		Timer.Sample sample = metrics.startCapture();
+		String outcome = "error";
+		try {
+			PaymentResponse response = doCapture(merchantId, paymentId);
+			outcome = response.status() == PaymentStatus.CAPTURED ? "captured" : "pending";
+			return response;
+		}
+		catch (AcquirerDeclinedException ex) {
+			outcome = "declined";
+			throw ex;
+		}
+		finally {
+			metrics.captureFinished(sample, outcome);
+		}
+	}
+
+	private PaymentResponse doCapture(UUID merchantId, UUID paymentId) {
 		// Throws 404 (not this merchant's) or 409 (state does not allow it) before the bank is involved.
 		BankStep step = tx.startCapture(merchantId, paymentId);
 		try {

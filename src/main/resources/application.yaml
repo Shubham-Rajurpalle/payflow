@@ -57,7 +57,11 @@ management:
     web:
       exposure:
         # Allow-list. Actuator can expose env vars, heap dumps and more; never use "*".
-        include: health,info
+        include: health,info,prometheus
+  # Trace ids exist so log lines of one request can be found together; there is no exporter, so sample everything.
+  tracing:
+    sampling:
+      probability: 1.0
   endpoint:
     health:
       # Adds /actuator/health/liveness and /readiness for container orchestrators.

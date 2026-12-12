@@ -34,6 +34,9 @@ logging:
       console: ecs
 
 payforge:
+  metrics:
+    token: ${METRICS_TOKEN:}
+    summary-enabled: true
   outbox:
     transport: inprocess
   security:

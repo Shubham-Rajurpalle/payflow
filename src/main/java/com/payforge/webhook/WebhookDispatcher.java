@@ -21,6 +21,9 @@ import org.springframework.stereotype.Component;
 import com.payforge.common.error.ValidationException;
 import com.payforge.webhook.WebhookStore.Due;
 
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 
@@ -52,6 +55,8 @@ public class WebhookDispatcher {
 
 	private final Clock clock;
 
+	private final MeterRegistry meters;
+
 	private final HttpClient http;
 
 	private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
@@ -59,7 +64,8 @@ public class WebhookDispatcher {
 	private final Semaphore parallel = new Semaphore(MAX_PARALLEL);
 
 	WebhookDispatcher(WebhookStore store, SecretCipher cipher, UrlGuard urlGuard, WebhookProperties properties,
-			Clock clock) {
+			Clock clock, MeterRegistry meters) {
+		this.meters = meters;
 		this.store = store;
 		this.cipher = cipher;
 		this.urlGuard = urlGuard;
@@ -111,12 +117,14 @@ public class WebhookDispatcher {
 		Instant now = clock.instant();
 		if (outcome.ok()) {
 			store.markDelivered(delivery.id(), outcome.statusCode(), now);
+			count("delivered");
 			return;
 		}
 		int attemptNumber = delivery.attempts() + 1;
 		List<Duration> delays = properties.retryDelays();
 		if (attemptNumber > delays.size()) {
 			store.markFailed(delivery.id(), outcome.statusCode(), outcome.error());
+			count("failed");
 			// The endpoint id, never the URL or body: URLs can carry tokens, bodies carry payment data.
 			log.warn("Webhook delivery {} to endpoint {} given up after {} attempts: {}", delivery.id(),
 					delivery.endpointId(), attemptNumber, outcome.error());
@@ -124,6 +132,20 @@ public class WebhookDispatcher {
 		}
 		Duration delay = withJitter(delays.get(attemptNumber - 1));
 		store.markRetry(delivery.id(), outcome.statusCode(), outcome.error(), now.plus(delay));
+		count("retry");
+	}
+
+	/** result: delivered, retry (will be tried again) or failed (given up; the merchant can replay it). */
+	private void count(String result) {
+		Counter.builder("webhook.deliveries").description("Webhook delivery attempts, by result").tag("result", result)
+			.register(meters).increment();
+	}
+
+	/** Registered at start-up so the series exist (at 0) before the first delivery: a graph needs a line to draw. */
+	@PostConstruct
+	void registerMeters() {
+		List.of("delivered", "retry", "failed").forEach(r -> Counter.builder("webhook.deliveries").tag("result", r)
+			.description("Webhook delivery attempts, by result").register(meters));
 	}
 
 	private Outcome send(Due delivery) {

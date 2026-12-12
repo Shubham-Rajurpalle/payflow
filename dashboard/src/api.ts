@@ -475,3 +475,15 @@ export const simulateDispute = (paymentId: string, reason: string) =>
 export const simulateDisputeDecision = (id: string, outcome: 'WON' | 'LOST') =>
   request<DisputeItem>(`/api/v1/dev/disputes/${id}/decide`, { method: 'POST', auth: true, body: { outcome } })
 export const fetchAuditLog = () => request<AuditItem[]>('/api/v1/audit-logs?limit=50', { auth: true })
+
+export interface OpsMetrics {
+  paymentsCreated: Record<string, number>
+  captureLatency: { count: number; meanMillis: number; p95Millis: number; maxMillis: number }
+  webhookDeliveries: Record<string, number>
+  outboxPending: number
+  outboxLagSeconds: number
+  circuit: string
+}
+
+// A digest of the metrics (only in dev and demo builds; production reads them in Grafana).
+export const fetchOpsMetrics = () => request<OpsMetrics>('/api/v1/ops/metrics', { auth: true })

@@ -6,6 +6,7 @@ import PaymentsPage from './PaymentsPage'
 import SettlementPage from './SettlementPage'
 import DisputesPage from './DisputesPage'
 import AuditPage from './AuditPage'
+import MetricsPage from './MetricsPage'
 import WebhooksPage from './WebhooksPage'
 import { project } from './project'
 import StateMachinePage from './StateMachinePage'
@@ -24,6 +25,7 @@ const PAGES = [
   { id: 'account', label: 'Account', render: () => <AccountPage /> },
   { id: 'keys', label: 'API keys', render: () => <ApiKeysPage /> },
   { id: 'audit', label: 'Audit log', render: () => <AuditPage /> },
+  { id: 'metrics', label: 'Metrics', render: () => <MetricsPage /> },
 ]
 
 // The current screen lives in the URL hash (#states), so reload and the back
