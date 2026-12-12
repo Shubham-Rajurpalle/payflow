@@ -267,3 +267,14 @@ export const refundPayment = (id: string, amountPaise: number | null) =>
   })
 export const fetchPaymentHistory = (id: string) =>
   request<HistoryEvent[]>(`/api/v1/payments/${id}/history`, { auth: true })
+
+export interface ActivityItem {
+  id: string
+  paymentId: string
+  type: string
+  summary: string
+  createdAt: string
+}
+
+// Built on the server from Kafka events (outbox -> Kafka -> consumer), so it trails the action by about a second.
+export const fetchActivity = () => request<ActivityItem[]>('/api/v1/activity?limit=15', { auth: true })

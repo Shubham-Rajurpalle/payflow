@@ -12,8 +12,8 @@ Last updated: 2026-12-12
 | 3 | Payments API and the fake acquirer | Done | [03-payments-api.md](learning/03-payments-api.md) |
 | 4 | Idempotency | Done | [04-idempotency.md](learning/04-idempotency.md), [ADR 004](adr/004-idempotency-claim.md) |
 | 5 | Concurrency control | Done | [05-concurrency.md](learning/05-concurrency.md) |
-| 6 | Transactional outbox and Kafka | Next | |
-| 7 | Webhooks | | |
+| 6 | Transactional outbox and Kafka | Done | [06-outbox-kafka.md](learning/06-outbox-kafka.md), [ADR 005](adr/005-outbox-polling-relay.md) |
+| 7 | Webhooks | Next | |
 | 8 | Rate limiting | | |
 | 9 | Resilience around the acquirer | | |
 | 10 | Fraud rules and 3-D Secure | | |

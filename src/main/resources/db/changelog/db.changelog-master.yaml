@@ -35,3 +35,6 @@ databaseChangeLog:
   - include:
       file: changes/009-create-idempotency-keys.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/010-create-outbox-and-activity.yaml
+      relativeToChangelogFile: true

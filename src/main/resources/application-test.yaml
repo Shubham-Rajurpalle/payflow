@@ -22,3 +22,8 @@ payforge:
     enabled: false
   payment:
     lock-timeout: 700ms
+  outbox:
+    # Retry immediately in tests; 3 failures make an event poison.
+    backoff-base: 0s
+    max-attempts: 3
+    send-timeout: 5s

@@ -4,13 +4,14 @@ import {
   ApiError,
   capturePayment,
   createPayment,
+  fetchActivity,
   fetchPaymentHistory,
   fetchPayments,
   fetchTestCards,
   refundPayment,
   voidPayment,
 } from './api'
-import type { HistoryEvent, Payment, TestCard } from './api'
+import type { ActivityItem, HistoryEvent, Payment, TestCard } from './api'
 import { useLoggedIn } from './session'
 
 const STATUSES = ['', 'AUTHORIZED', 'CAPTURED', 'FAILED', 'VOIDED', 'PARTIALLY_REFUNDED', 'REFUNDED', 'PROCESSING', 'CAPTURE_PENDING']
@@ -34,12 +35,14 @@ function Payments() {
   const [message, setMessage] = useState<string | null>(null)
   const [history, setHistory] = useState<{ id: string; events: HistoryEvent[] } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [activity, setActivity] = useState<ActivityItem[]>([])
 
   const load = useCallback(async () => {
     try {
       const page = await fetchPayments(filter, null)
       setItems(page.items)
       setCursor(page.nextCursor)
+      setActivity(await fetchActivity())
     } catch (caught) {
       setMessage(caught instanceof ApiError ? caught.message : 'The backend did not answer')
     }
@@ -49,6 +52,12 @@ function Payments() {
     const timer = setTimeout(load, 0)
     return () => clearTimeout(timer)
   }, [load])
+
+  // The feed is filled asynchronously (Kafka), so look again a moment after each action.
+  useEffect(() => {
+    const timer = setInterval(() => fetchActivity().then(setActivity).catch(() => undefined), 3000)
+    return () => clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     fetchTestCards().then(setCards).catch(() => undefined)
@@ -212,6 +221,21 @@ function Payments() {
             </button>
           </div>
         )}
+      </section>
+      <section className="card">
+        <div className="card-head">
+          <h2>Activity</h2>
+        </div>
+        <p className="muted">Events from Kafka, one per state change, newest first.</p>
+        {activity.length === 0 && <p className="muted">Nothing yet.</p>}
+        <ul className="plain-list">
+          {activity.map((item) => (
+            <li key={item.id}>
+              <span className="muted">{new Date(item.createdAt).toLocaleTimeString()}</span> {item.summary}{' '}
+              <code>{item.type}</code>
+            </li>
+          ))}
+        </ul>
       </section>
     </>
   )

@@ -12,6 +12,7 @@ import com.payforge.common.error.NotFoundException;
 import com.payforge.common.web.Cursor;
 import com.payforge.common.web.PageResponse;
 import com.payforge.merchant.MerchantService;
+import com.payforge.outbox.OutboxService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -53,6 +54,8 @@ class PaymentTransactions {
 
 	private final JdbcTemplate jdbc;
 
+	private final OutboxService outbox;
+
 	// ---------- authorize ----------
 
 	/** INITIATED -> PROCESSING, committed. From here on the payment exists whatever the bank does. */
@@ -69,14 +72,14 @@ class PaymentTransactions {
 	PaymentResponse authorized(UUID paymentId, String acquirerRef) {
 		Payment payment = loadForUpdate(paymentId);
 		payment.markAuthorized(acquirerRef);
-		return saved(payment);
+		return savedAndRecorded(payment, "payment.authorized");
 	}
 
 	@Transactional
 	PaymentResponse failed(UUID paymentId, String reason) {
 		Payment payment = loadForUpdate(paymentId);
 		payment.markFailed(reason);
-		return saved(payment);
+		return savedAndRecorded(payment, "payment.failed");
 	}
 
 	// ---------- capture ----------
@@ -92,7 +95,7 @@ class PaymentTransactions {
 	PaymentResponse captured(UUID paymentId) {
 		Payment payment = loadForUpdate(paymentId);
 		payment.markCaptured();
-		return saved(payment);
+		return savedAndRecorded(payment, "payment.captured");
 	}
 
 	@Transactional
@@ -113,7 +116,7 @@ class PaymentTransactions {
 	PaymentResponse voided(UUID paymentId) {
 		Payment payment = loadForUpdate(paymentId);
 		payment.markVoided();
-		return saved(payment);
+		return savedAndRecorded(payment, "payment.voided");
 	}
 
 	@Transactional
@@ -147,7 +150,7 @@ class PaymentTransactions {
 		refund.markSucceeded(acquirerRef);
 		// The refund row and the payment's running total change together or not at all.
 		payment.applyRefund(refund.getAmountPaise());
-		return saved(refund);
+		return savedAndRecorded(refund, payment, "refund.succeeded");
 	}
 
 	@Transactional
@@ -156,7 +159,7 @@ class PaymentTransactions {
 		Payment payment = loadForUpdate(refund.getPayment().getId());
 		refund.markFailed(reason);
 		payment.markRefundRefused(reason);
-		return saved(refund);
+		return savedAndRecorded(refund, payment, "refund.failed");
 	}
 
 	// ---------- reads ----------
@@ -256,6 +259,26 @@ class PaymentTransactions {
 	private RefundResponse saved(Refund refund) {
 		refunds.flush();
 		return RefundResponse.from(refund);
+	}
+
+	/**
+	 * Saves the change AND writes its event, in the transaction that is running. Both commit or
+	 * neither does: there is no "captured but no event" and no "event but not captured". The event
+	 * data is the same JSON the API returns, so what a webhook says is what GET /payments/{id} says.
+	 */
+	private PaymentResponse savedAndRecorded(Payment payment, String eventType) {
+		PaymentResponse response = saved(payment);
+		outbox.record(payment.getMerchant().getId(), "payment", payment.getId(), eventType,
+				new PaymentEventData(response, null));
+		return response;
+	}
+
+	private RefundResponse savedAndRecorded(Refund refund, Payment payment, String eventType) {
+		RefundResponse response = saved(refund);
+		payments.flush();
+		outbox.record(payment.getMerchant().getId(), "payment", payment.getId(), eventType,
+				new PaymentEventData(PaymentResponse.from(payment), response));
+		return response;
 	}
 
 }

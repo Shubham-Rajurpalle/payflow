@@ -7,6 +7,20 @@ spring:
     # Used only when nobody set SPRING_PROFILES_ACTIVE, so `./mvnw spring-boot:run` just works.
     # Production always sets SPRING_PROFILES_ACTIVE=prod explicitly.
     default: dev
+  kafka:
+    producer:
+      # acks=all: the broker confirms only after ALL in-sync replicas have the message.
+      acks: all
+      properties:
+        # The broker de-duplicates a producer's own retries (same message sent twice after a timeout).
+        enable.idempotence: true
+        # Only the ack matters; do not hide a failure behind a long internal retry.
+        delivery.timeout.ms: 15000
+        request.timeout.ms: 10000
+    consumer:
+      # A group that has no saved position starts from the oldest message, not the newest.
+      auto-offset-reset: earliest
+      enable-auto-commit: false
   jpa:
     # OFF on purpose. "Open session in view" keeps a DB connection for the whole HTTP
     # request so lazy fields load in the controller. It hides N+1 queries and holds
@@ -62,3 +76,7 @@ payforge:
     bcrypt-strength: 10
     # Browser origins allowed to call the API (CORS). Empty = no cross-origin browser calls.
     allowed-origins: []
+  outbox:
+    topic: payforge.payment-events
+    # Wait 1 s before the 2nd try, 2 s before the 3rd, ... up to 5 minutes; 10 failures = poison.
+    backoff-base: 1s

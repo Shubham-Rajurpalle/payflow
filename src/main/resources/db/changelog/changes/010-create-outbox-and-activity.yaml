@@ -1,0 +1,50 @@
+databaseChangeLog:
+  - changeSet:
+      id: 010-create-outbox-and-activity
+      author: payforge
+      changes:
+        - sql:
+            splitStatements: true
+            sql: |
+              -- The transactional outbox: an event is a row written in the SAME transaction as the
+              -- state change it describes, so "payment captured" and "event exists" are both true or
+              -- both false. A relay publishes the rows to Kafka afterwards.
+              CREATE TABLE outbox_events (
+                id              UUID PRIMARY KEY,
+                merchant_id     UUID        NOT NULL REFERENCES merchants (id),
+                aggregate_type  VARCHAR(30) NOT NULL,
+                -- the payment id; also the Kafka message key, so one payment's events stay in order
+                aggregate_id    UUID        NOT NULL,
+                event_type      VARCHAR(50) NOT NULL,
+                payload         JSONB       NOT NULL,
+                status          VARCHAR(12) NOT NULL DEFAULT 'PENDING',
+                attempts        INT         NOT NULL DEFAULT 0,
+                next_attempt_at TIMESTAMPTZ NOT NULL,
+                last_error      VARCHAR(500),
+                created_at      TIMESTAMPTZ NOT NULL,
+                published_at    TIMESTAMPTZ,
+                CONSTRAINT ck_outbox_events_status CHECK (status IN ('PENDING', 'PUBLISHED', 'FAILED'))
+              );
+              -- The relay's only query: oldest pending rows. Partial, so published rows cost nothing.
+              CREATE INDEX idx_outbox_events_pending ON outbox_events (id) WHERE status = 'PENDING';
+              CREATE INDEX idx_outbox_events_aggregate_pending ON outbox_events (aggregate_id) WHERE status = 'PENDING';
+
+              -- A consumer records every event id it handled, in the SAME transaction as its effect.
+              -- Kafka delivers at least once, so the same event can arrive twice.
+              CREATE TABLE processed_events (
+                consumer     VARCHAR(60) NOT NULL,
+                event_id     UUID        NOT NULL,
+                processed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                PRIMARY KEY (consumer, event_id)
+              );
+
+              -- What the dashboard notifier builds from events: a per-merchant activity feed.
+              CREATE TABLE merchant_activity (
+                id          UUID PRIMARY KEY,
+                merchant_id UUID        NOT NULL REFERENCES merchants (id),
+                payment_id  UUID        NOT NULL,
+                event_type  VARCHAR(50) NOT NULL,
+                summary     VARCHAR(200) NOT NULL,
+                created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+              );
+              CREATE INDEX idx_merchant_activity_merchant_id_id ON merchant_activity (merchant_id, id DESC);
