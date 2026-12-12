@@ -1,5 +1,8 @@
 package com.payforge.payment;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -16,6 +19,7 @@ import com.payforge.fraud.FraudService;
 import com.payforge.fraud.RiskAssessment;
 import com.payforge.merchant.MerchantService;
 import com.payforge.payment.PaymentResponse.NextAction;
+import com.payforge.settlement.SettlementService;
 import com.payforge.threeds.ThreeDsService;
 import com.payforge.threeds.ThreeDsService.Opened;
 import com.payforge.outbox.OutboxService;
@@ -63,6 +67,10 @@ class PaymentTransactions {
 	private final OutboxService outbox;
 
 	private final FraudService fraud;
+
+	private final SettlementService settlements;
+
+	private final Clock clock;
 
 	private final ThreeDsService threeDs;
 
@@ -167,7 +175,22 @@ class PaymentTransactions {
 	PaymentResponse captured(UUID paymentId) {
 		Payment payment = loadForUpdate(paymentId);
 		payment.markCaptured();
-		return savedAndRecorded(payment, "payment.captured");
+		PaymentResponse response = savedAndRecorded(payment, "payment.captured");
+		// In the same transaction: we now expect this money from the bank (settlement, Phase 11).
+		settlements.expect(paymentId, payment.getMerchant().getId(), PaymentService.reference("capture", paymentId),
+				payment.getAmountPaise(), LocalDate.now(clock.withZone(ZoneOffset.UTC)));
+		return response;
+	}
+
+	/** The bank paid this payment out. False when the state does not allow SETTLED (refunded in full, disputed, ...). */
+	@Transactional
+	boolean settled(UUID paymentId) {
+		Payment payment = loadForUpdate(paymentId);
+		if (!payment.markSettledIfPossible()) {
+			return false;
+		}
+		savedAndRecorded(payment, "payment.settled");
+		return true;
 	}
 
 	@Transactional

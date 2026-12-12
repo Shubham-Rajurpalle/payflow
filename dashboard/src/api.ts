@@ -402,3 +402,41 @@ export const createFraudRule = (rule: Record<string, unknown>) =>
 export const deleteFraudRule = (id: string) => request<void>(`/api/v1/fraud/rules/${id}`, { method: 'DELETE', auth: true })
 export const fetchAssessment = (paymentId: string) =>
   request<Assessment>(`/api/v1/fraud/assessments/${paymentId}`, { auth: true })
+
+export interface SettlementReport {
+  countByStatus: Record<string, number>
+  pendingPaise: number
+  matchedGrossPaise: number
+  feesPaise: number
+  netPaise: number
+  mismatchedPaise: number
+}
+
+export interface SettlementRecord {
+  id: string
+  reference: string
+  status: string
+  expectedAmountPaise: number | null
+  fileAmountPaise: number | null
+  feePaise: number | null
+  netPaise: number | null
+  dueDate: string | null
+}
+
+export interface BatchResult {
+  status: string
+  rows: number
+  matched: number
+  amountMismatch: number
+  inDbOnly: number
+  inFileOnly: number
+  skipped: number
+  alreadyProcessed: boolean
+  error: string | null
+}
+
+export const fetchSettlementReport = () => request<SettlementReport>('/api/v1/settlements/report', { auth: true })
+export const fetchSettlementRecords = () => request<SettlementRecord[]>('/api/v1/settlements/records?limit=30', { auth: true })
+// Dev and demo only: the pretend bank writes today's file and we reconcile it (what the 02:00 job does).
+export const runSettlementNow = (anomalies: boolean) =>
+  request<BatchResult>('/api/v1/dev/settlement/run', { method: 'POST', auth: true, body: { anomalies } })

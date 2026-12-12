@@ -128,6 +128,15 @@ public class PaymentService {
 		return tx.failed(paymentId, reason);
 	}
 
+	/**
+	 * The bank paid this payment out (called by the settlement module).
+	 *
+	 * @return false when the payment cannot be settled in its current state (e.g. refunded in full)
+	 */
+	public boolean settle(UUID paymentId) {
+		return tx.settled(paymentId);
+	}
+
 	public PaymentStatus statusOf(UUID paymentId) {
 		return tx.statusOf(paymentId);
 	}

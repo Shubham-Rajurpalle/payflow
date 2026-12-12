@@ -50,3 +50,6 @@ databaseChangeLog:
   - include:
       file: changes/014-create-fraud-and-three-ds.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/015-create-settlement.yaml
+      relativeToChangelogFile: true

@@ -1,0 +1,45 @@
+databaseChangeLog:
+  - changeSet:
+      id: 015-create-settlement
+      author: payforge
+      changes:
+        - sql:
+            sql: |
+              -- One row per settlement file we processed. file_sha256 UNIQUE is what makes re-running a file harmless.
+              CREATE TABLE settlement_batches (
+                  id               UUID PRIMARY KEY DEFAULT uuidv7(),
+                  settlement_date  DATE         NOT NULL,
+                  file_sha256      VARCHAR(64)  NOT NULL UNIQUE,
+                  status           VARCHAR(10)  NOT NULL,
+                  row_count        INTEGER      NOT NULL DEFAULT 0,
+                  matched          INTEGER      NOT NULL DEFAULT 0,
+                  amount_mismatch  INTEGER      NOT NULL DEFAULT 0,
+                  in_db_only       INTEGER      NOT NULL DEFAULT 0,
+                  in_file_only     INTEGER      NOT NULL DEFAULT 0,
+                  skipped          INTEGER      NOT NULL DEFAULT 0,
+                  error            VARCHAR(500),
+                  created_at       TIMESTAMPTZ  NOT NULL DEFAULT now(),
+                  CONSTRAINT ck_settlement_batches_status CHECK (status IN ('DONE', 'REJECTED'))
+              );
+
+              -- One row per captured payment we expect money for (created when the capture commits, status PENDING),
+              -- plus one per file row the bank sent that we never expected (IN_FILE_ONLY, no payment).
+              CREATE TABLE settlement_records (
+                  id                    UUID PRIMARY KEY DEFAULT uuidv7(),
+                  reference             VARCHAR(80)  NOT NULL UNIQUE,
+                  payment_id            UUID REFERENCES payments (id),
+                  merchant_id           UUID REFERENCES merchants (id),
+                  status                VARCHAR(20)  NOT NULL,
+                  expected_amount_paise BIGINT,
+                  file_amount_paise     BIGINT,
+                  fee_paise             BIGINT,
+                  net_paise             BIGINT,
+                  due_date              DATE,
+                  batch_id              UUID REFERENCES settlement_batches (id),
+                  created_at            TIMESTAMPTZ  NOT NULL DEFAULT now(),
+                  updated_at            TIMESTAMPTZ  NOT NULL DEFAULT now(),
+                  CONSTRAINT ck_settlement_records_status CHECK (status IN
+                      ('PENDING', 'MATCHED', 'AMOUNT_MISMATCH', 'IN_DB_ONLY', 'IN_FILE_ONLY'))
+              );
+              CREATE INDEX idx_settlement_records_open ON settlement_records (due_date) WHERE status = 'PENDING';
+              CREATE INDEX idx_settlement_records_merchant ON settlement_records (merchant_id, status);

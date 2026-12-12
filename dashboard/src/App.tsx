@@ -3,6 +3,7 @@ import AccountPage from './AccountPage'
 import ApiKeysPage from './ApiKeysPage'
 import FraudPage from './FraudPage'
 import PaymentsPage from './PaymentsPage'
+import SettlementPage from './SettlementPage'
 import WebhooksPage from './WebhooksPage'
 import { project } from './project'
 import StateMachinePage from './StateMachinePage'
@@ -14,6 +15,7 @@ const PAGES = [
   { id: 'status', label: 'System status', render: () => <StatusPage /> },
   { id: 'states', label: 'Payment states', render: () => <StateMachinePage /> },
   { id: 'payments', label: 'Payments', render: () => <PaymentsPage /> },
+  { id: 'settlement', label: 'Settlement', render: () => <SettlementPage /> },
   { id: 'fraud', label: 'Fraud rules', render: () => <FraudPage /> },
   { id: 'webhooks', label: 'Webhooks', render: () => <WebhooksPage /> },
   { id: 'account', label: 'Account', render: () => <AccountPage /> },

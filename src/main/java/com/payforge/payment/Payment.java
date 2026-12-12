@@ -217,7 +217,27 @@ public class Payment extends BaseEntity {
 
 	/** The bank refused the refund: nothing changed, so go back to where the payment was before. */
 	public void markRefundRefused(String reason) {
-		transitionTo(amountRefundedPaise == 0 ? PaymentStatus.CAPTURED : PaymentStatus.PARTIALLY_REFUNDED, reason);
+		transitionTo(statusBeforeRefund(), reason);
+	}
+
+	/** The payout arrived and matched: CAPTURED or PARTIALLY_REFUNDED -> SETTLED. @return false if the state does not allow it */
+	public boolean markSettledIfPossible() {
+		if (!status.canTransitionTo(PaymentStatus.SETTLED)) {
+			return false;
+		}
+		transitionTo(PaymentStatus.SETTLED, "payout_matched");
+		return true;
+	}
+
+	// Where the payment was when this refund started: CAPTURED, PARTIALLY_REFUNDED or SETTLED. The history knows.
+	private PaymentStatus statusBeforeRefund() {
+		for (int i = history.size() - 1; i >= 0; i--) {
+			PaymentStatusHistory entry = history.get(i);
+			if (entry.getToStatus() == PaymentStatus.REFUND_INITIATED) {
+				return entry.getFromStatus();
+			}
+		}
+		return amountRefundedPaise == 0 ? PaymentStatus.CAPTURED : PaymentStatus.PARTIALLY_REFUNDED;
 	}
 
 	public void markFailed(String reason) {

@@ -26,7 +26,7 @@ class FakeAcquirerTests {
 
 	@BeforeEach
 	void setUp() {
-		bank = new FakeAcquirer(new FakeAcquirerProperties(Duration.ZERO, 0, 0), CLOCK);
+		bank = new FakeAcquirer(new FakeAcquirerProperties(Duration.ZERO, 0, 0, true), CLOCK);
 	}
 
 	private static AuthorizationRequest auth(String reference, TestCard card) {

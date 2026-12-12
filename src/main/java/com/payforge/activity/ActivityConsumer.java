@@ -59,6 +59,7 @@ class ActivityConsumer implements EventHandler {
 			case "payment.requires_action" -> money + " waiting for 3-D Secure";
 			case "payment.authorized" -> money + " authorized";
 			case "payment.captured" -> money + " captured";
+			case "payment.settled" -> money + " paid out by the bank";
 			case "payment.voided" -> money + " voided";
 			case "payment.failed" -> money + " failed" + reason(payment);
 			case "refund.succeeded" -> money + " refunded";

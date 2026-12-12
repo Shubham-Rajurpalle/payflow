@@ -17,8 +17,8 @@ Last updated: 2026-12-12
 | 8 | Rate limiting | Done | [08-rate-limiting.md](learning/08-rate-limiting.md), [ADR 006](adr/006-rate-limit-redis-failure-policy.md) |
 | 9 | Resilience around the acquirer | Done | [09-resilience.md](learning/09-resilience.md) |
 | 10 | Fraud rules and 3-D Secure | Done | [10-fraud-and-3ds.md](learning/10-fraud-and-3ds.md) |
-| 11 | Settlement and reconciliation | Next | |
-| 12 | Audit log and disputes | | |
+| 11 | Settlement and reconciliation | Done | [11-settlement.md](learning/11-settlement.md) |
+| 12 | Audit log and disputes | Next | |
 | 13 | Observability | | |
 | 14 | Merchant dashboard | Started early (status, payment states, login, API keys, payments) | |
 | 15 | API docs and the demo | | |

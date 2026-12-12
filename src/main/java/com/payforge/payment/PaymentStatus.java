@@ -88,10 +88,11 @@ public enum PaymentStatus {
 		// refunded, or the bank refused and nothing changed (back to CAPTURED). It
 		// can NOT end in FAILED: the customer's money was captured, and FAILED would
 		// claim that no money ever moved.
-		allow(REFUND_INITIATED, REFUNDED, PARTIALLY_REFUNDED, CAPTURED);
+		allow(REFUND_INITIATED, REFUNDED, PARTIALLY_REFUNDED, CAPTURED, SETTLED);
 		allow(PARTIALLY_REFUNDED, REFUND_INITIATED, SETTLED, DISPUTED);
 		allow(REFUNDED, DISPUTED);
-		allow(SETTLED, DISPUTED);
+		// A settled payment can still be refunded (the next payout is reduced); a refused refund returns it to SETTLED.
+		allow(SETTLED, REFUND_INITIATED, DISPUTED);
 		allow(DISPUTED, DISPUTE_WON, DISPUTE_LOST);
 		// Terminal states: nothing may follow.
 		allow(VOIDED);

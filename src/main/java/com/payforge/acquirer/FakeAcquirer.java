@@ -65,6 +65,12 @@ public class FakeAcquirer implements AcquirerClient {
 	// How often each reference was sent. Tests use it to prove "not retried".
 	private final Map<String, AtomicInteger> calls = new ConcurrentHashMap<>();
 
+	/** A capture the bank really performed: the source of the settlement file. */
+	public record Capture(String reference, String acquirerRef, long amountPaise, java.time.LocalDate capturedOn) {
+	}
+
+	private final java.util.concurrent.CopyOnWriteArrayList<Capture> captures = new java.util.concurrent.CopyOnWriteArrayList<>();
+
 	// Which test card an authorization belongs to, so that capture and refund
 	// (which do not carry the card number) can still follow the card's script.
 	private final Map<String, TestCard> cardByAcquirerRef = new ConcurrentHashMap<>();
@@ -118,9 +124,16 @@ public class FakeAcquirer implements AcquirerClient {
 	public AcquirerResult capture(String reference, String acquirerRef, long amountPaise) {
 		TestCard script = scriptOf(acquirerRef);
 		return call(reference, script == TestCard.CAPTURE_TIMEOUT ? Lost.RESPONSE : Lost.NOTHING,
-				() -> script == TestCard.CAPTURE_DECLINED
-						? new Declined("capture_declined", "The authorization can no longer be captured")
-						: new Approved(newRef("cap")));
+				() -> {
+					if (script == TestCard.CAPTURE_DECLINED) {
+						return new Declined("capture_declined", "The authorization can no longer be captured");
+					}
+					// Runs once per reference (computeIfAbsent), so a capture is listed exactly once.
+					String capRef = newRef("cap");
+					captures.add(new Capture(reference, capRef, amountPaise,
+							java.time.LocalDate.now(clock.withZone(java.time.ZoneOffset.UTC))));
+					return new Approved(capRef);
+				});
 	}
 
 	@Override
@@ -150,6 +163,11 @@ public class FakeAcquirer implements AcquirerClient {
 	public int callCount(String reference) {
 		AtomicInteger count = calls.get(reference);
 		return count == null ? 0 : count.get();
+	}
+
+	/** Every capture the bank performed, oldest first. */
+	public java.util.List<Capture> captures() {
+		return captures;
 	}
 
 	public void setLatency(Duration latency) {
