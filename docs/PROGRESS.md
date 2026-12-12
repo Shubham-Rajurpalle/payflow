@@ -20,8 +20,8 @@ Last updated: 2026-12-12
 | 11 | Settlement and reconciliation | Done | [11-settlement.md](learning/11-settlement.md) |
 | 12 | Audit log and disputes | Done | [12-audit-and-disputes.md](learning/12-audit-and-disputes.md) |
 | 13 | Observability | Done | [13-observability.md](learning/13-observability.md) |
-| 14 | Merchant dashboard | Started early (status, payment states, login, API keys, payments) | |
-| 15 | API docs and the demo | | |
+| 14 | Merchant dashboard | Done | [14-live-dashboard.md](learning/14-live-dashboard.md) |
+| 15 | API docs and the demo | Next | |
 | 16 | Load test | | |
 | 17 | Deployment | | |
 | 18 | Production verification | | |

@@ -14,6 +14,7 @@ import {
 } from './api'
 import type { ActivityItem, HistoryEvent, Payment, TestCard } from './api'
 import { useLoggedIn } from './session'
+import { watchLive } from './live'
 import BankCard from './BankCard'
 
 const STATUSES = ['', 'REQUIRES_ACTION', 'AUTHORIZED', 'CAPTURED', 'FAILED', 'VOIDED', 'PARTIALLY_REFUNDED', 'REFUNDED', 'PROCESSING', 'CAPTURE_PENDING']
@@ -38,6 +39,7 @@ function Payments() {
   const [history, setHistory] = useState<{ id: string; events: HistoryEvent[] } | null>(null)
   const [busy, setBusy] = useState(false)
   const [activity, setActivity] = useState<ActivityItem[]>([])
+  const [live, setLive] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -53,6 +55,24 @@ function Payments() {
   useEffect(() => {
     const timer = setTimeout(load, 0)
     return () => clearTimeout(timer)
+  }, [load])
+
+  // Live updates: the server says "this payment changed" and the list reloads itself. The 3-second polling below
+  // stays as the fallback for when the stream is down.
+  useEffect(() => {
+    let pending: ReturnType<typeof setTimeout> | undefined
+    const stop = watchLive(
+      () => {
+        // Several events arrive together (authorized, captured...): reload once.
+        clearTimeout(pending)
+        pending = setTimeout(load, 300)
+      },
+      setLive,
+    )
+    return () => {
+      clearTimeout(pending)
+      stop()
+    }
   }, [load])
 
   // The feed is filled asynchronously (Kafka), so look again a moment after each action.
@@ -149,6 +169,9 @@ function Payments() {
       <section className="card">
         <div className="card-head">
           <h2>Payments</h2>
+          <span className={`pill pill-${live ? 'good' : 'muted'}`} title="Updates arrive by themselves while this is green">
+            {live ? 'live' : 'offline'}
+          </span>
           <select value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter by status">
             {STATUSES.map((status) => (
               <option key={status} value={status}>

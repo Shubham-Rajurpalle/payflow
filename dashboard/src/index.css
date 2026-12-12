@@ -280,9 +280,14 @@ pre {
   display: flex;
   gap: 4px;
   border-bottom: 1px solid var(--border);
+  /* 11 screens do not fit a phone: scroll the row, not the whole page */
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 
 .tab {
+  flex-shrink: 0;
+  white-space: nowrap;
   padding: 8px 14px;
   border-bottom: 2px solid transparent;
   margin-bottom: -1px;

@@ -55,6 +55,9 @@ public class SecurityConfig {
 			.httpBasic(AbstractHttpConfigurer::disable)
 			.formLogin(AbstractHttpConfigurer::disable)
 			.authorizeHttpRequests(auth -> auth
+				// A live stream ends with an ASYNC dispatch that carries no credentials of its own; it is the tail of a
+				// request that was already authorized, so letting it through opens nothing.
+				.dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
 				// Rules are checked top to bottom; the first match wins.
 				.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
 				// Metrics describe the whole system: only a scraper that knows the token may read them.

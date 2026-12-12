@@ -6,7 +6,7 @@
 
 import { clearSession, getAccessToken, getRefreshToken, saveSession } from './session'
 
-const API_URL: string = import.meta.env.VITE_API_URL ?? ''
+export const API_URL: string = import.meta.env.VITE_API_URL ?? ''
 
 export type HealthStatus = 'UP' | 'DOWN' | 'OUT_OF_SERVICE' | 'UNKNOWN'
 
