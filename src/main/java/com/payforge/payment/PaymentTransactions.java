@@ -1,0 +1,234 @@
+package com.payforge.payment;
+
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.data.domain.Limit;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.payforge.common.error.NotFoundException;
+import com.payforge.common.web.Cursor;
+import com.payforge.common.web.PageResponse;
+import com.payforge.merchant.MerchantService;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * Every database step of a payment, each one a short transaction of its own.
+ *
+ * Why is this a separate class from PaymentService? Two reasons.
+ *
+ * 1. @Transactional works through a PROXY: Spring wraps this bean, and the wrapper
+ * opens and commits the transaction around each call that comes in from outside. A
+ * method calling another method of its own class ("this.step()") never passes through
+ * the wrapper, so the annotation would silently do nothing. PaymentService calling
+ * this bean does pass through it.
+ *
+ * 2. It makes the rule "never call the bank inside a transaction" visible in the code:
+ * PaymentService has no @Transactional anywhere; it calls a method here (commit), then
+ * the bank, then another method here (commit).
+ *
+ * Package-private: other modules use PaymentService.
+ */
+@Service
+@RequiredArgsConstructor
+class PaymentTransactions {
+
+	/** What the service needs to know to call the bank after a "start" step has committed. */
+	record BankStep(UUID paymentId, String acquirerRef, long amountPaise) {
+	}
+
+	record RefundStep(UUID refundId, UUID paymentId, String acquirerRef, long amountPaise) {
+	}
+
+	private final PaymentRepository payments;
+
+	private final RefundRepository refunds;
+
+	private final MerchantService merchants;
+
+	// ---------- authorize ----------
+
+	/** INITIATED -> PROCESSING, committed. From here on the payment exists whatever the bank does. */
+	@Transactional
+	PaymentResponse begin(UUID merchantId, long amountPaise, String currency, String description, String cardBrand,
+			String cardLast4) {
+		Payment payment = new Payment(merchants.reference(merchantId), amountPaise, currency, description, cardBrand,
+				cardLast4);
+		payment.markProcessing();
+		return PaymentResponse.from(payments.save(payment));
+	}
+
+	@Transactional
+	PaymentResponse authorized(UUID paymentId, String acquirerRef) {
+		Payment payment = load(paymentId);
+		payment.markAuthorized(acquirerRef);
+		return saved(payment);
+	}
+
+	@Transactional
+	PaymentResponse failed(UUID paymentId, String reason) {
+		Payment payment = load(paymentId);
+		payment.markFailed(reason);
+		return saved(payment);
+	}
+
+	// ---------- capture ----------
+
+	@Transactional
+	BankStep startCapture(UUID merchantId, UUID paymentId) {
+		Payment payment = loadOwned(merchantId, paymentId);
+		payment.markCapturePending();
+		return new BankStep(payment.getId(), payment.getAcquirerRef(), payment.getAmountPaise());
+	}
+
+	@Transactional
+	PaymentResponse captured(UUID paymentId) {
+		Payment payment = load(paymentId);
+		payment.markCaptured();
+		return saved(payment);
+	}
+
+	@Transactional
+	void captureRefused(UUID paymentId, String reason) {
+		load(paymentId).markCaptureRefused(reason);
+	}
+
+	// ---------- void ----------
+
+	@Transactional
+	BankStep startVoid(UUID merchantId, UUID paymentId) {
+		Payment payment = loadOwned(merchantId, paymentId);
+		payment.markVoidPending();
+		return new BankStep(payment.getId(), payment.getAcquirerRef(), payment.getAmountPaise());
+	}
+
+	@Transactional
+	PaymentResponse voided(UUID paymentId) {
+		Payment payment = load(paymentId);
+		payment.markVoided();
+		return saved(payment);
+	}
+
+	@Transactional
+	void voidRefused(UUID paymentId, String reason) {
+		load(paymentId).markVoidRefused(reason);
+	}
+
+	// ---------- refund ----------
+
+	/**
+	 * CAPTURED or PARTIALLY_REFUNDED -> REFUND_INITIATED, plus a PENDING refund row, in
+	 * one transaction: either both exist or neither does.
+	 *
+	 * @param requestedPaise null means "everything that is left"
+	 */
+	@Transactional
+	RefundStep startRefund(UUID merchantId, UUID paymentId, Long requestedPaise, String reason) {
+		Payment payment = loadOwned(merchantId, paymentId);
+		long amount = requestedPaise != null ? requestedPaise : payment.refundableAmountPaise();
+		// Throws if the state does not allow a refund or the amount is more than what is left.
+		payment.markRefundInitiated(amount);
+		Refund refund = refunds.save(new Refund(payment, amount, reason));
+		return new RefundStep(refund.getId(), payment.getId(), payment.getAcquirerRef(), amount);
+	}
+
+	@Transactional
+	RefundResponse refundSucceeded(UUID refundId, String acquirerRef) {
+		Refund refund = loadRefund(refundId);
+		refund.markSucceeded(acquirerRef);
+		// The refund row and the payment's running total change together or not at all.
+		refund.getPayment().applyRefund(refund.getAmountPaise());
+		return saved(refund);
+	}
+
+	@Transactional
+	RefundResponse refundRefused(UUID refundId, String reason) {
+		Refund refund = loadRefund(refundId);
+		refund.markFailed(reason);
+		refund.getPayment().markRefundRefused(reason);
+		return saved(refund);
+	}
+
+	// ---------- reads ----------
+
+	@Transactional(readOnly = true)
+	PaymentResponse get(UUID merchantId, UUID paymentId) {
+		return PaymentResponse.from(loadOwned(merchantId, paymentId));
+	}
+
+	@Transactional(readOnly = true)
+	RefundResponse getRefund(UUID refundId) {
+		return RefundResponse.from(loadRefund(refundId));
+	}
+
+	@Transactional(readOnly = true)
+	PageResponse<PaymentResponse> list(UUID merchantId, PaymentStatus status, String cursor, int limit) {
+		// Ask for one row more than the page size: if it comes back, there is a next
+		// page. That answers "hasMore" without a second COUNT query.
+		Limit oneExtra = Limit.of(limit + 1);
+		UUID before = Cursor.decode(cursor);
+		List<Payment> rows = status == null
+				? payments.findByMerchantIdAndIdLessThanOrderByIdDesc(merchantId, before, oneExtra)
+				: payments.findByMerchantIdAndStatusAndIdLessThanOrderByIdDesc(merchantId, status, before, oneExtra);
+		boolean hasMore = rows.size() > limit;
+		List<Payment> page = hasMore ? rows.subList(0, limit) : rows;
+		String nextCursor = hasMore ? Cursor.encode(page.get(page.size() - 1).getId()) : null;
+		return new PageResponse<>(page.stream().map(PaymentResponse::from).toList(), nextCursor, hasMore);
+	}
+
+	@Transactional(readOnly = true)
+	List<PaymentEventResponse> history(UUID merchantId, UUID paymentId) {
+		// The lazy history collection is read here, while the transaction (and so the
+		// Hibernate session) is still open. Reading it in the controller would fail
+		// with LazyInitializationException, because open-in-view is off.
+		return loadOwned(merchantId, paymentId).getHistory().stream().map(PaymentEventResponse::from).toList();
+	}
+
+	@Transactional(readOnly = true)
+	List<RefundResponse> refundsOf(UUID merchantId, UUID paymentId) {
+		loadOwned(merchantId, paymentId);
+		return refunds.findByPaymentIdAndMerchantIdOrderByIdAsc(paymentId, merchantId)
+			.stream()
+			.map(RefundResponse::from)
+			.toList();
+	}
+
+	// ---------- helpers ----------
+
+	// Scoped by merchant: used by every step that starts from an id the CLIENT sent.
+	private Payment loadOwned(UUID merchantId, UUID paymentId) {
+		return payments.findByIdAndMerchantId(paymentId, merchantId).orElseThrow(() -> new NotFoundException("Payment"));
+	}
+
+	// By id only: used by the "after the bank answered" steps, whose id comes from our own earlier step.
+	private Payment load(UUID paymentId) {
+		return payments.findById(paymentId).orElseThrow(() -> new NotFoundException("Payment"));
+	}
+
+	private Refund loadRefund(UUID refundId) {
+		return refunds.findById(refundId).orElseThrow(() -> new NotFoundException("Refund"));
+	}
+
+	/**
+	 * The payment was loaded in this transaction, so it is "managed": Hibernate already
+	 * tracks it and will write the changes by itself. There is deliberately no save()
+	 * here. save() on an entity that has a version calls EntityManager.merge(), which is
+	 * meant for objects that came from OUTSIDE the session; used on a managed payment
+	 * with a brand-new history row, it tried to insert an empty copy of that row.
+	 *
+	 * flush() only says "send the pending SQL now" (instead of at commit), so that the
+	 * response carries the updatedAt the auditing listener sets while flushing.
+	 */
+	private PaymentResponse saved(Payment payment) {
+		payments.flush();
+		return PaymentResponse.from(payment);
+	}
+
+	private RefundResponse saved(Refund refund) {
+		refunds.flush();
+		return RefundResponse.from(refund);
+	}
+
+}

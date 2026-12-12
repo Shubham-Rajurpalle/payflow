@@ -550,3 +550,18 @@ button.link {
 .table tr:last-child td {
   border-bottom: none;
 }
+
+select {
+  font: inherit;
+  font-size: 14px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+
+.actions {
+  display: flex;
+  gap: 6px;
+}

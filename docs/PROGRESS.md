@@ -1,6 +1,6 @@
 # PayForge: progress
 
-Last updated: 2026-12-07
+Last updated: 2026-12-12
 
 ## Phase status
 
@@ -9,8 +9,8 @@ Last updated: 2026-12-07
 | 0 | Project setup | Done | [00-setup.md](learning/00-setup.md) |
 | 1 | Domain model, schema and the state machine | Done | [01-domain-model.md](learning/01-domain-model.md) |
 | 2 | Authentication and authorization | Done | [02-auth.md](learning/02-auth.md) |
-| 3 | Payments API and the fake acquirer | Next | |
-| 4 | Idempotency | | |
+| 3 | Payments API and the fake acquirer | Done | [03-payments-api.md](learning/03-payments-api.md) |
+| 4 | Idempotency | Next | |
 | 5 | Locking and concurrency | | |
 | 6 | Transactional outbox and Kafka | | |
 | 7 | Webhooks | | |
@@ -20,7 +20,7 @@ Last updated: 2026-12-07
 | 11 | Settlement and reconciliation | | |
 | 12 | Audit log and disputes | | |
 | 13 | Observability | | |
-| 14 | Merchant dashboard | Started early (status, payment states, login/signup, API keys) | |
+| 14 | Merchant dashboard | Started early (status, payment states, login, API keys, payments) | |
 | 15 | API docs and the demo | | |
 | 16 | Load test | | |
 | 17 | Deployment | | |

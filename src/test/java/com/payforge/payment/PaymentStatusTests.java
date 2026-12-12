@@ -25,7 +25,9 @@ class PaymentStatusTests {
 	private static final Set<String> LEGAL = Set.of(
 			"INITIATED->PROCESSING", "INITIATED->FAILED",
 			"PROCESSING->AUTHORIZED", "PROCESSING->FAILED",
-			"AUTHORIZED->CAPTURED", "AUTHORIZED->VOIDED", "AUTHORIZED->FAILED",
+			"AUTHORIZED->CAPTURE_PENDING", "AUTHORIZED->VOID_PENDING", "AUTHORIZED->FAILED",
+			"CAPTURE_PENDING->CAPTURED", "CAPTURE_PENDING->AUTHORIZED",
+			"VOID_PENDING->VOIDED", "VOID_PENDING->AUTHORIZED",
 			"CAPTURED->REFUND_INITIATED", "CAPTURED->SETTLED", "CAPTURED->DISPUTED",
 			"REFUND_INITIATED->REFUNDED", "REFUND_INITIATED->PARTIALLY_REFUNDED", "REFUND_INITIATED->CAPTURED",
 			"PARTIALLY_REFUNDED->REFUND_INITIATED", "PARTIALLY_REFUNDED->SETTLED", "PARTIALLY_REFUNDED->DISPUTED",
@@ -33,7 +35,7 @@ class PaymentStatusTests {
 			"SETTLED->DISPUTED",
 			"DISPUTED->DISPUTE_WON", "DISPUTED->DISPUTE_LOST");
 
-	// Every (from, to) combination: 13 x 13 = 169 cases, including X -> X.
+	// Every (from, to) combination: 15 x 15 = 225 cases, including X -> X.
 	static Stream<Arguments> everyPair() {
 		return Stream.of(PaymentStatus.values())
 			.flatMap(from -> Stream.of(PaymentStatus.values()).map(to -> Arguments.of(from, to)));

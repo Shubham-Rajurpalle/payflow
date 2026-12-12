@@ -33,11 +33,11 @@ class PaymentTests {
 	private static final List<Verb> VERBS = List.of(
 			new Verb("markProcessing", PaymentStatus.PROCESSING, Payment::markProcessing),
 			new Verb("markAuthorized", PaymentStatus.AUTHORIZED, p -> p.markAuthorized("acq_ref_999")),
+			new Verb("markCapturePending", PaymentStatus.CAPTURE_PENDING, Payment::markCapturePending),
 			new Verb("markCaptured", PaymentStatus.CAPTURED, Payment::markCaptured),
+			new Verb("markVoidPending", PaymentStatus.VOID_PENDING, Payment::markVoidPending),
 			new Verb("markVoided", PaymentStatus.VOIDED, Payment::markVoided),
-			new Verb("markRefundInitiated", PaymentStatus.REFUND_INITIATED, Payment::markRefundInitiated),
-			new Verb("markRefunded(partial)", PaymentStatus.PARTIALLY_REFUNDED, p -> p.markRefunded(true)),
-			new Verb("markRefunded(full)", PaymentStatus.REFUNDED, p -> p.markRefunded(false)),
+			new Verb("markRefundInitiated", PaymentStatus.REFUND_INITIATED, p -> p.markRefundInitiated(500L)),
 			new Verb("markFailed", PaymentStatus.FAILED, p -> p.markFailed("card_declined")));
 
 	static Stream<Arguments> everyStatusWithEveryVerb() {
@@ -91,17 +91,21 @@ class PaymentTests {
 
 		assertThat(payment.getHistory()).extracting(PaymentStatusHistory::getToStatus)
 			.containsExactly(PaymentStatus.INITIATED, PaymentStatus.PROCESSING, PaymentStatus.AUTHORIZED,
-					PaymentStatus.CAPTURED, PaymentStatus.REFUND_INITIATED, PaymentStatus.REFUNDED);
+					PaymentStatus.CAPTURE_PENDING, PaymentStatus.CAPTURED, PaymentStatus.REFUND_INITIATED,
+					PaymentStatus.REFUNDED);
 	}
 
 	@Test
 	void aSecondRefundIsPossibleAfterAPartialOne() {
 		Payment payment = PaymentFixtures.paymentIn(PaymentStatus.PARTIALLY_REFUNDED);
 
-		payment.markRefundInitiated();
-		payment.markRefunded(false);
+		long rest = payment.refundableAmountPaise();
+		payment.markRefundInitiated(rest);
+		payment.applyRefund(rest);
 
 		assertThat(payment.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+		assertThat(payment.getAmountRefundedPaise()).isEqualTo(payment.getAmountPaise());
+		assertThat(payment.refundableAmountPaise()).isZero();
 	}
 
 	@Test

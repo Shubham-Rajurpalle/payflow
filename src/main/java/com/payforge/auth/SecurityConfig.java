@@ -51,7 +51,8 @@ public class SecurityConfig {
 			.authorizeHttpRequests(auth -> auth
 				// Rules are checked top to bottom; the first match wins.
 				.requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
-				.requestMatchers(HttpMethod.GET, "/api/v1/meta", "/api/v1/payment-states").permitAll()
+				.requestMatchers(HttpMethod.GET, "/api/v1/meta", "/api/v1/payment-states", "/api/v1/test-cards")
+				.permitAll()
 				.requestMatchers("/swagger-ui", "/swagger-ui/**", "/v3/api-docs", "/v3/api-docs/**").permitAll()
 				// You cannot be asked for a token in order to get your first token.
 				.requestMatchers(HttpMethod.POST, "/api/v1/auth/signup", "/api/v1/auth/login",

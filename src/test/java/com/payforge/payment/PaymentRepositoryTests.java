@@ -145,37 +145,37 @@ class PaymentRepositoryTests {
 		// No save() here. An entity loaded inside a transaction is "managed":
 		// Hibernate compares it with what it loaded and writes the difference at
 		// commit ("dirty checking"), including the new history row.
-		tx.executeWithoutResult(status -> payments.findById(id).orElseThrow().markCaptured());
+		tx.executeWithoutResult(status -> payments.findById(id).orElseThrow().markCapturePending());
 
 		assertThat(jdbc.queryForObject("select status from payments where id = ?", String.class, id))
-			.isEqualTo("CAPTURED");
+			.isEqualTo("CAPTURE_PENDING");
 		assertThat(jdbc.queryForObject("select version from payments where id = ?", Long.class, id)).isEqualTo(1L);
 		assertThat(jdbc.queryForList(
 				"select to_status from payment_status_history where payment_id = ? order by id", String.class, id))
-			.containsExactly("INITIATED", "PROCESSING", "AUTHORIZED", "CAPTURED");
+			.containsExactly("INITIATED", "PROCESSING", "AUTHORIZED", "CAPTURE_PENDING");
 	}
 
 	@Test
 	void aStaleUpdateIsRejectedByTheVersionCheck() {
 		UUID id = savedPaymentIn(PaymentStatus.AUTHORIZED);
 
-		// Two "users" read the same AUTHORIZED payment. The second one captures it and
-		// commits while the first is still working with its old copy and tries to void.
+		// Two "users" read the same AUTHORIZED payment. The second one starts a capture and
+		// commits while the first is still working with its old copy and tries to start a void.
 		assertThatThrownBy(() -> tx.executeWithoutResult(outer -> {
 			Payment staleCopy = payments.findById(id).orElseThrow();
 
-			separateTx.executeWithoutResult(inner -> payments.findById(id).orElseThrow().markCaptured());
+			separateTx.executeWithoutResult(inner -> payments.findById(id).orElseThrow().markCapturePending());
 
-			// Legal according to the stale copy (AUTHORIZED -> VOIDED) ...
-			staleCopy.markVoided();
+			// Legal according to the stale copy (AUTHORIZED -> VOID_PENDING) ...
+			staleCopy.markVoidPending();
 			// ... but at commit: UPDATE ... WHERE id = ? AND version = 0 matches no row.
 		})).isInstanceOf(ObjectOptimisticLockingFailureException.class);
 
 		// The capture won; the void left nothing behind (its history row was rolled back too).
 		assertThat(jdbc.queryForObject("select status from payments where id = ?", String.class, id))
-			.isEqualTo("CAPTURED");
+			.isEqualTo("CAPTURE_PENDING");
 		assertThat(jdbc.queryForObject(
-				"select count(*) from payment_status_history where payment_id = ? and to_status = 'VOIDED'",
+				"select count(*) from payment_status_history where payment_id = ? and to_status = 'VOID_PENDING'",
 				Integer.class, id))
 			.isZero();
 	}

@@ -2,7 +2,7 @@
 
 A payment gateway (think Razorpay or Stripe) that merchants integrate with through a REST API. Built phase by phase as a learning and portfolio project: every decision is written down in `docs/`.
 
-**Status:** Phase 2 of 19 is done (signup/login with JWT + rotating refresh tokens, API keys, ownership checks). See [docs/PROGRESS.md](docs/PROGRESS.md).
+**Status:** Phase 3 of 19 is done (auth, API keys, payments API with a fake bank, refunds). See [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Stack
 

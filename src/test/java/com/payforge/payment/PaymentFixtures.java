@@ -13,9 +13,9 @@ public final class PaymentFixtures {
 
 	/** The statuses that the verbs existing today can reach. SETTLED and the dispute states get verbs in later phases. */
 	public static final List<PaymentStatus> REACHABLE_TODAY = List.of(PaymentStatus.INITIATED,
-			PaymentStatus.PROCESSING, PaymentStatus.AUTHORIZED, PaymentStatus.CAPTURED, PaymentStatus.VOIDED,
-			PaymentStatus.FAILED, PaymentStatus.REFUND_INITIATED, PaymentStatus.PARTIALLY_REFUNDED,
-			PaymentStatus.REFUNDED);
+			PaymentStatus.PROCESSING, PaymentStatus.AUTHORIZED, PaymentStatus.CAPTURE_PENDING, PaymentStatus.CAPTURED,
+			PaymentStatus.VOID_PENDING, PaymentStatus.VOIDED, PaymentStatus.FAILED, PaymentStatus.REFUND_INITIATED,
+			PaymentStatus.PARTIALLY_REFUNDED, PaymentStatus.REFUNDED);
 
 	private PaymentFixtures() {
 	}
@@ -42,12 +42,20 @@ public final class PaymentFixtures {
 				advance(payment, PaymentStatus.PROCESSING);
 				payment.markAuthorized("acq_ref_123");
 			}
-			case CAPTURED -> {
+			case CAPTURE_PENDING -> {
 				advance(payment, PaymentStatus.AUTHORIZED);
+				payment.markCapturePending();
+			}
+			case CAPTURED -> {
+				advance(payment, PaymentStatus.CAPTURE_PENDING);
 				payment.markCaptured();
 			}
-			case VOIDED -> {
+			case VOID_PENDING -> {
 				advance(payment, PaymentStatus.AUTHORIZED);
+				payment.markVoidPending();
+			}
+			case VOIDED -> {
+				advance(payment, PaymentStatus.VOID_PENDING);
 				payment.markVoided();
 			}
 			case FAILED -> {
@@ -56,15 +64,16 @@ public final class PaymentFixtures {
 			}
 			case REFUND_INITIATED -> {
 				advance(payment, PaymentStatus.CAPTURED);
-				payment.markRefundInitiated();
+				payment.markRefundInitiated(1_000L);
 			}
 			case PARTIALLY_REFUNDED -> {
 				advance(payment, PaymentStatus.REFUND_INITIATED);
-				payment.markRefunded(true);
+				payment.applyRefund(1_000L);
 			}
 			case REFUNDED -> {
-				advance(payment, PaymentStatus.REFUND_INITIATED);
-				payment.markRefunded(false);
+				advance(payment, PaymentStatus.CAPTURED);
+				payment.markRefundInitiated(payment.getAmountPaise());
+				payment.applyRefund(payment.getAmountPaise());
 			}
 			default -> throw new IllegalArgumentException("No verb reaches " + status + " yet");
 		}

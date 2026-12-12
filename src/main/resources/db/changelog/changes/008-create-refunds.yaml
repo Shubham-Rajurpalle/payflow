@@ -1,0 +1,79 @@
+databaseChangeLog:
+  - changeSet:
+      id: 008-create-refunds
+      author: payforge
+      changes:
+        - createTable:
+            tableName: refunds
+            columns:
+              - column:
+                  name: id
+                  type: UUID
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_refunds
+                    nullable: false
+              - column:
+                  name: payment_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_refunds_payment
+                    references: payments(id)
+              # Repeated from the payment on purpose: every query is scoped by merchant, and
+              # with the column here that needs no join.
+              - column:
+                  name: merchant_id
+                  type: UUID
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_refunds_merchant
+                    references: merchants(id)
+              - column:
+                  name: amount_paise
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              # PENDING (with the bank) / SUCCEEDED / FAILED
+              - column:
+                  name: status
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reason
+                  type: VARCHAR(255)
+              - column:
+                  name: acquirer_ref
+                  type: VARCHAR(100)
+              - column:
+                  name: failure_reason
+                  type: VARCHAR(255)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: version
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+        - createIndex:
+            indexName: idx_refunds_payment_id_id
+            tableName: refunds
+            columns:
+              - column:
+                  name: payment_id
+              - column:
+                  name: id
+        - sql:
+            sql: ALTER TABLE refunds ADD CONSTRAINT ck_refunds_amount_positive CHECK (amount_paise > 0)
+      rollback:
+        - dropTable:
+            tableName: refunds

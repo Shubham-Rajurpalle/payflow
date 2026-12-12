@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.AuthenticationException;
@@ -52,6 +53,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 			case ConflictException e -> HttpStatus.CONFLICT;
 			case InvalidCredentialsException e -> HttpStatus.UNAUTHORIZED;
 			case ValidationException e -> HttpStatus.BAD_REQUEST;
+			case AcquirerDeclinedException e -> HttpStatus.UNPROCESSABLE_ENTITY;
+			case UpstreamUnavailableException e -> HttpStatus.SERVICE_UNAVAILABLE;
 			default -> {
 				// A new DomainException subclass that nobody mapped: a bug in this class.
 				log.error("Unmapped domain exception {}", ex.getClass().getName(), ex);
@@ -78,6 +81,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 	@ExceptionHandler(AccessDeniedException.class)
 	ResponseEntity<ProblemDetail> handleForbidden(AccessDeniedException ex) {
 		return respond(HttpStatus.FORBIDDEN, "forbidden", "These credentials are not allowed to do this");
+	}
+
+	/**
+	 * Two requests changed the same row at the same time and this one lost (the @Version
+	 * check failed at commit). Nothing of this request was saved; the client can read the
+	 * current state and decide again. 409, because it conflicts with the resource's state.
+	 */
+	@ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+	ResponseEntity<ProblemDetail> handleConcurrentUpdate(ObjectOptimisticLockingFailureException ex) {
+		return respond(HttpStatus.CONFLICT, "concurrent_update",
+				"The resource was changed by another request at the same time. Fetch it again and retry.");
 	}
 
 	/** Anything unexpected is a bug. Log it in full, tell the client nothing about the inside. */
@@ -127,6 +141,10 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		if (status == HttpStatus.UNAUTHORIZED) {
 			// RFC 9110: a 401 must say which authentication scheme to use.
 			response.header(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+		}
+		if (status == HttpStatus.SERVICE_UNAVAILABLE) {
+			// Seconds to wait before trying again.
+			response.header(HttpHeaders.RETRY_AFTER, "5");
 		}
 		return response.body(problem(status, code, detail));
 	}

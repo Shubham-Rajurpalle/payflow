@@ -11,15 +11,21 @@ import java.util.Set;
  * The table IS the state machine: to change the rules you change one line here.
  *
  * <pre>
- * INITIATED -> PROCESSING -> AUTHORIZED -> CAPTURED -> SETTLED
- *     |            |             |            |  \
- *     +------------+-------------+-> FAILED   |   +-> REFUND_INITIATED -> REFUNDED
- *                                |            |              |  ^
- *                                +-> VOIDED   |              v  |
- *                                             |       PARTIALLY_REFUNDED -> SETTLED
- *                                             v
+ * INITIATED -> PROCESSING -> AUTHORIZED -> CAPTURE_PENDING -> CAPTURED -> SETTLED
+ *     |            |             |                               |  \
+ *     +------------+-------------+-> FAILED                      |   +-> REFUND_INITIATED -> REFUNDED
+ *                                |                               |              |  ^
+ *                                +-> VOID_PENDING -> VOIDED      |              v  |
+ *                                                                |       PARTIALLY_REFUNDED -> SETTLED
+ *                                                                v
  *                (CAPTURED, PARTIALLY_REFUNDED, REFUNDED, SETTLED) -> DISPUTED -> DISPUTE_WON / DISPUTE_LOST
  * </pre>
+ *
+ * Four states mean "a request is with the bank and we do not know the answer yet":
+ * PROCESSING (authorize), CAPTURE_PENDING, VOID_PENDING and REFUND_INITIATED. Each
+ * is saved and committed BEFORE the bank is called. If the call times out, or the
+ * application crashes mid-call, the payment is still sitting in that state, which
+ * says exactly which question has to be asked of the bank to find out what happened.
  */
 public enum PaymentStatus {
 
@@ -29,6 +35,8 @@ public enum PaymentStatus {
 	PROCESSING,
 	/** The bank reserved the money on the card. Nothing has moved yet. */
 	AUTHORIZED,
+	/** A capture request is with the bank. */
+	CAPTURE_PENDING,
 	/** The reserved money was taken. */
 	CAPTURED,
 	/** A refund request is with the bank. */
@@ -39,6 +47,8 @@ public enum PaymentStatus {
 	REFUNDED,
 	/** The bank paid the money out to the merchant. */
 	SETTLED,
+	/** A request to release the authorization is with the bank. */
+	VOID_PENDING,
 	/** The authorization was released before capture. No money moved. */
 	VOIDED,
 	/** Declined or errored before capture. No money moved. */
@@ -59,7 +69,12 @@ public enum PaymentStatus {
 	static {
 		allow(INITIATED, PROCESSING, FAILED);
 		allow(PROCESSING, AUTHORIZED, FAILED);
-		allow(AUTHORIZED, CAPTURED, VOIDED, FAILED);
+		// There is no direct AUTHORIZED -> CAPTURED: the pending state in between is
+		// what makes "we asked the bank but never heard back" visible and recoverable.
+		allow(AUTHORIZED, CAPTURE_PENDING, VOID_PENDING, FAILED);
+		// The bank answers yes (forward) or refuses (back to AUTHORIZED, nothing changed).
+		allow(CAPTURE_PENDING, CAPTURED, AUTHORIZED);
+		allow(VOID_PENDING, VOIDED, AUTHORIZED);
 		allow(CAPTURED, REFUND_INITIATED, SETTLED, DISPUTED);
 		// A refund request can end three ways: everything is now refunded, part is
 		// refunded, or the bank refused and nothing changed (back to CAPTURED). It
@@ -102,6 +117,11 @@ public enum PaymentStatus {
 
 	public boolean isTerminal() {
 		return ALLOWED.get(this).isEmpty();
+	}
+
+	/** True while a request is with the bank and its outcome is not known yet. */
+	public boolean isAwaitingBank() {
+		return this == PROCESSING || this == CAPTURE_PENDING || this == VOID_PENDING || this == REFUND_INITIATED;
 	}
 
 }

@@ -1,32 +1,215 @@
 package com.payforge.payment;
 
+import java.util.List;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import com.payforge.common.error.NotFoundException;
+import com.payforge.acquirer.AcquirerClient;
+import com.payforge.acquirer.AcquirerResult;
+import com.payforge.acquirer.AcquirerResult.Approved;
+import com.payforge.acquirer.AcquirerResult.Declined;
+import com.payforge.acquirer.AcquirerTimeoutException;
+import com.payforge.acquirer.AcquirerUnavailableException;
+import com.payforge.acquirer.AuthorizationRequest;
+import com.payforge.acquirer.CardDetails;
+import com.payforge.common.error.AcquirerDeclinedException;
+import com.payforge.common.error.UpstreamUnavailableException;
+import com.payforge.common.web.PageResponse;
+import com.payforge.payment.PaymentTransactions.BankStep;
+import com.payforge.payment.PaymentTransactions.RefundStep;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
-/** The payment module's public API. Phase 3 adds create, capture, void and refund. */
+/**
+ * The payment module's public API, and the place where our database and the bank
+ * are kept in step.
+ *
+ * Every operation that involves the bank has the same three-part shape:
+ *
+ * <pre>
+ * 1. transaction: move the payment to a "pending" state and COMMIT
+ * 2. no transaction: call the bank
+ * 3. transaction: record what the bank answered and COMMIT
+ * </pre>
+ *
+ * Why not one transaction around all three? A bank call takes anywhere from 100 ms to
+ * many seconds. A transaction held open for that long keeps a database connection
+ * (the pool has about ten) and a lock on the payment row for the whole time, so a
+ * slow bank would stall the entire application. And if the bank had already taken the
+ * money when our transaction then rolled back, our database would have no trace that
+ * anything was ever sent.
+ *
+ * With step 1 committed first, whatever happens next (timeout, crash, restart) the
+ * payment is sitting in a pending state that says exactly what was in flight.
+ *
+ * This class deliberately has NO @Transactional.
+ */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class PaymentService {
 
-	private final PaymentRepository payments;
+	private final PaymentTransactions tx;
+
+	private final AcquirerClient acquirer;
+
+	// ---------- create + authorize ----------
+
+	PaymentResponse create(UUID merchantId, CreatePaymentRequest request) {
+		CardDetails card = request.card().toCardDetails();
+		// Step 1. Only brand and last4 are stored; the card number stays in memory.
+		PaymentResponse payment = tx.begin(merchantId, request.amountPaise(), request.currency(),
+				request.description(), card.brand(), card.last4());
+		UUID id = payment.id();
+		try {
+			// Step 2.
+			AcquirerResult result = callBank(() -> acquirer.authorize(
+					new AuthorizationRequest(reference("auth", id), request.amountPaise(), request.currency(), card)));
+			// Step 3. The switch must cover every kind of AcquirerResult: it is a sealed
+			// interface, so the compiler checks that, and no "default" branch is needed.
+			return switch (result) {
+				case Approved approved -> tx.authorized(id, approved.acquirerRef());
+				case Declined declined -> tx.failed(id, declined.code());
+			};
+		}
+		catch (AcquirerTimeoutException ex) {
+			// Unknown outcome: the bank may have reserved the money. Do NOT mark FAILED and
+			// do NOT send it again. The payment stays PROCESSING until the bank is asked
+			// what happened (the resolver job of Phase 9).
+			log.warn("Authorization outcome unknown for payment {}: {}", id, ex.getMessage());
+			return payment;
+		}
+		catch (AcquirerUnavailableException ex) {
+			// The request never reached the bank: certain that nothing was reserved.
+			log.warn("Bank unreachable while authorizing payment {}: {}", id, ex.getMessage());
+			return tx.failed(id, "acquirer_unavailable");
+		}
+	}
+
+	// ---------- capture ----------
+
+	PaymentResponse capture(UUID merchantId, UUID paymentId) {
+		// Throws 404 (not this merchant's) or 409 (state does not allow it) before the bank is involved.
+		BankStep step = tx.startCapture(merchantId, paymentId);
+		try {
+			AcquirerResult result = callBank(
+					() -> acquirer.capture(reference("capture", paymentId), step.acquirerRef(), step.amountPaise()));
+			return switch (result) {
+				case Approved approved -> tx.captured(paymentId);
+				case Declined declined -> {
+					tx.captureRefused(paymentId, declined.code());
+					throw new AcquirerDeclinedException(declined.code(), declined.message());
+				}
+			};
+		}
+		catch (AcquirerTimeoutException ex) {
+			// The single most dangerous moment in a gateway: the customer may have been
+			// charged. Retrying here could charge them twice; marking FAILED could hand
+			// the merchant goods-shipped-but-"unpaid". So: stay CAPTURE_PENDING.
+			log.warn("Capture outcome unknown for payment {}: {}", paymentId, ex.getMessage());
+			return tx.get(merchantId, paymentId);
+		}
+		catch (AcquirerUnavailableException ex) {
+			tx.captureRefused(paymentId, "acquirer_unavailable");
+			throw bankUnreachable();
+		}
+	}
+
+	// ---------- void ----------
+
+	PaymentResponse voidPayment(UUID merchantId, UUID paymentId) {
+		BankStep step = tx.startVoid(merchantId, paymentId);
+		try {
+			AcquirerResult result = callBank(
+					() -> acquirer.voidAuthorization(reference("void", paymentId), step.acquirerRef()));
+			return switch (result) {
+				case Approved approved -> tx.voided(paymentId);
+				case Declined declined -> {
+					tx.voidRefused(paymentId, declined.code());
+					throw new AcquirerDeclinedException(declined.code(), declined.message());
+				}
+			};
+		}
+		catch (AcquirerTimeoutException ex) {
+			log.warn("Void outcome unknown for payment {}: {}", paymentId, ex.getMessage());
+			return tx.get(merchantId, paymentId);
+		}
+		catch (AcquirerUnavailableException ex) {
+			tx.voidRefused(paymentId, "acquirer_unavailable");
+			throw bankUnreachable();
+		}
+	}
+
+	// ---------- refund ----------
+
+	RefundResponse refund(UUID merchantId, UUID paymentId, RefundRequest request) {
+		RefundStep step = tx.startRefund(merchantId, paymentId, request.amountPaise(), request.reason());
+		try {
+			// The reference is the REFUND's id, not the payment's: a payment can have
+			// several refunds, and each must be its own operation at the bank.
+			AcquirerResult result = callBank(() -> acquirer.refund(reference("refund", step.refundId()),
+					step.acquirerRef(), step.amountPaise()));
+			return switch (result) {
+				case Approved approved -> tx.refundSucceeded(step.refundId(), approved.acquirerRef());
+				// A refused refund is a result, not an error: the refund exists, with status FAILED.
+				case Declined declined -> tx.refundRefused(step.refundId(), declined.code());
+			};
+		}
+		catch (AcquirerTimeoutException ex) {
+			log.warn("Refund outcome unknown for refund {} of payment {}: {}", step.refundId(), paymentId,
+					ex.getMessage());
+			return tx.getRefund(step.refundId());
+		}
+		catch (AcquirerUnavailableException ex) {
+			tx.refundRefused(step.refundId(), "acquirer_unavailable");
+			throw bankUnreachable();
+		}
+	}
+
+	// ---------- reads ----------
+
+	public PaymentResponse get(UUID merchantId, UUID paymentId) {
+		return tx.get(merchantId, paymentId);
+	}
+
+	PageResponse<PaymentResponse> list(UUID merchantId, PaymentStatus status, String cursor, int limit) {
+		return tx.list(merchantId, status, cursor, limit);
+	}
+
+	List<PaymentEventResponse> history(UUID merchantId, UUID paymentId) {
+		return tx.history(merchantId, paymentId);
+	}
+
+	List<RefundResponse> refundsOf(UUID merchantId, UUID paymentId) {
+		return tx.refundsOf(merchantId, paymentId);
+	}
+
+	// ---------- helpers ----------
 
 	/**
-	 * readOnly: Hibernate skips change detection, and the driver can route the query to a
-	 * read replica. The mapping to PaymentResponse happens inside the transaction, so the
-	 * entity never leaves this class.
+	 * The one door to the bank. It turns the rule "no bank call inside a transaction"
+	 * from a comment into something that fails loudly: if a future change wraps one of
+	 * these methods in a transaction, every test that touches it breaks at once.
 	 */
-	@Transactional(readOnly = true)
-	public PaymentResponse get(UUID merchantId, UUID paymentId) {
-		// Another merchant's payment and a payment that does not exist give the same 404.
-		return payments.findByIdAndMerchantId(paymentId, merchantId)
-			.map(PaymentResponse::from)
-			.orElseThrow(() -> new NotFoundException("Payment"));
+	private static <T> T callBank(Supplier<T> call) {
+		if (TransactionSynchronizationManager.isActualTransactionActive()) {
+			throw new IllegalStateException("The acquirer must never be called inside a database transaction");
+		}
+		return call.get();
+	}
+
+	/** Our name for one operation at the bank, e.g. "capture:0195...". See AcquirerClient. */
+	static String reference(String operation, UUID id) {
+		return operation + ":" + id;
+	}
+
+	private static UpstreamUnavailableException bankUnreachable() {
+		return new UpstreamUnavailableException("acquirer_unavailable",
+				"The bank could not be reached. Nothing was changed; please try again.");
 	}
 
 }

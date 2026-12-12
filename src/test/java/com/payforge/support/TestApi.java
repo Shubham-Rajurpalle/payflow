@@ -57,6 +57,29 @@ public class TestApi {
 		return body(post("/api/v1/api-keys", session.bearer(), Map.of("name", name)));
 	}
 
+	/** POST /payments with the given test card. Returns the raw result so tests can check the status code. */
+	public MvcTestResult createPayment(Session session, String cardNumber, long amountPaise) {
+		return post("/api/v1/payments", session.bearer(),
+				Map.of("amountPaise", amountPaise, "currency", "INR", "description", "Order #1001", "card",
+						Map.of("number", cardNumber, "expMonth", 12, "expYear", 2035, "cvv", "123")));
+	}
+
+	/** Creates a payment that must end AUTHORIZED and returns its id. */
+	public UUID authorizedPayment(Session session, String cardNumber, long amountPaise) {
+		JsonNode payment = body(createPayment(session, cardNumber, amountPaise));
+		if (!"AUTHORIZED".equals(payment.get("status").asString())) {
+			throw new IllegalStateException("Expected AUTHORIZED but got " + payment);
+		}
+		return UUID.fromString(payment.get("id").asString());
+	}
+
+	/** Creates a payment, captures it, and returns its id. */
+	public UUID capturedPayment(Session session, String cardNumber, long amountPaise) {
+		UUID id = authorizedPayment(session, cardNumber, amountPaise);
+		post("/api/v1/payments/" + id + "/capture", session.bearer(), Map.of());
+		return id;
+	}
+
 	public MvcTestResult get(String uri, String authorization) {
 		var request = mvc.get().uri(uri);
 		if (authorization != null) {

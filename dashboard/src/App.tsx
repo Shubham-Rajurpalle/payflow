@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import AccountPage from './AccountPage'
 import ApiKeysPage from './ApiKeysPage'
+import PaymentsPage from './PaymentsPage'
 import { project } from './project'
 import StateMachinePage from './StateMachinePage'
 import StatusPage from './StatusPage'
@@ -9,6 +10,7 @@ import StatusPage from './StatusPage'
 const PAGES = [
   { id: 'status', label: 'System status', render: () => <StatusPage /> },
   { id: 'states', label: 'Payment states', render: () => <StateMachinePage /> },
+  { id: 'payments', label: 'Payments', render: () => <PaymentsPage /> },
   { id: 'account', label: 'Account', render: () => <AccountPage /> },
   { id: 'keys', label: 'API keys', render: () => <ApiKeysPage /> },
 ]

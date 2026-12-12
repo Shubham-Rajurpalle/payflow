@@ -26,3 +26,9 @@ databaseChangeLog:
   - include:
       file: changes/006-api-keys-secret-hash-unique.yaml
       relativeToChangelogFile: true
+  - include:
+      file: changes/007-payments-card-and-refunded-amount.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/008-create-refunds.yaml
+      relativeToChangelogFile: true

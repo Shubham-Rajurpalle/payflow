@@ -1,0 +1,43 @@
+databaseChangeLog:
+  - changeSet:
+      id: 007-payments-card-and-refunded-amount
+      author: payforge
+      changes:
+        - addColumn:
+            tableName: payments
+            columns:
+              # Running total of money returned to the customer. Kept on the payment (and not
+              # only as SUM(refunds)) so "how much can still be refunded" is one row read,
+              # protected by the same row lock / version as the status.
+              # defaultValueNumeric fills the rows that already exist.
+              - column:
+                  name: amount_refunded_paise
+                  type: BIGINT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              # What we keep of the card: the network and the last 4 digits, enough for a
+              # receipt ("Visa ending 1111"). The full number and the CVV are NEVER stored.
+              - column:
+                  name: card_brand
+                  type: VARCHAR(20)
+              - column:
+                  name: card_last4
+                  type: VARCHAR(4)
+        # The database refuses a refund total above the payment amount, whatever the application does.
+        - sql:
+            sql: >-
+              ALTER TABLE payments ADD CONSTRAINT ck_payments_refunded_within_amount
+              CHECK (amount_refunded_paise >= 0 AND amount_refunded_paise <= amount_paise)
+      rollback:
+        - sql:
+            sql: ALTER TABLE payments DROP CONSTRAINT ck_payments_refunded_within_amount
+        - dropColumn:
+            tableName: payments
+            columns:
+              - column:
+                  name: amount_refunded_paise
+              - column:
+                  name: card_brand
+              - column:
+                  name: card_last4

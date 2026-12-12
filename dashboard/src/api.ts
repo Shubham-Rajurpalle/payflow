@@ -186,3 +186,75 @@ export const fetchApiKeys = () => request<ApiKey[]>('/api/v1/api-keys', { auth: 
 export const createApiKey = (name: string) =>
   request<CreatedApiKey>('/api/v1/api-keys', { method: 'POST', body: { name }, auth: true })
 export const revokeApiKey = (id: string) => request<void>(`/api/v1/api-keys/${id}`, { method: 'DELETE', auth: true })
+
+export interface Payment {
+  id: string
+  amountPaise: number
+  amountRefundedPaise: number
+  currency: string
+  status: string
+  awaitingBank: boolean
+  description: string | null
+  failureReason: string | null
+  card: { brand: string; last4: string } | null
+  createdAt: string
+}
+
+export interface Refund {
+  id: string
+  paymentId: string
+  amountPaise: number
+  status: string
+  reason: string | null
+  failureReason: string | null
+}
+
+export interface PageOf<T> {
+  items: T[]
+  nextCursor: string | null
+  hasMore: boolean
+}
+
+export interface TestCard {
+  name: string
+  number: string
+  behaviour: string
+}
+
+export interface HistoryEvent {
+  from: string | null
+  to: string
+  reason: string | null
+  at: string
+}
+
+export const fetchTestCards = () => request<TestCard[]>('/api/v1/test-cards')
+export const fetchPayments = (status: string, cursor: string | null) => {
+  const query = new URLSearchParams({ limit: '10' })
+  if (status) query.set('status', status)
+  if (cursor) query.set('cursor', cursor)
+  return request<PageOf<Payment>>(`/api/v1/payments?${query}`, { auth: true })
+}
+export const createPayment = (amountPaise: number, description: string, cardNumber: string) =>
+  request<Payment>('/api/v1/payments', {
+    method: 'POST',
+    auth: true,
+    body: {
+      amountPaise,
+      currency: 'INR',
+      description: description || undefined,
+      card: { number: cardNumber, expMonth: 12, expYear: new Date().getFullYear() + 5, cvv: '123' },
+    },
+  })
+export const capturePayment = (id: string) =>
+  request<Payment>(`/api/v1/payments/${id}/capture`, { method: 'POST', auth: true, body: {} })
+export const voidPayment = (id: string) =>
+  request<Payment>(`/api/v1/payments/${id}/void`, { method: 'POST', auth: true, body: {} })
+export const refundPayment = (id: string, amountPaise: number | null) =>
+  request<Refund>(`/api/v1/payments/${id}/refunds`, {
+    method: 'POST',
+    auth: true,
+    body: amountPaise ? { amountPaise } : {},
+  })
+export const fetchPaymentHistory = (id: string) =>
+  request<HistoryEvent[]>(`/api/v1/payments/${id}/history`, { auth: true })

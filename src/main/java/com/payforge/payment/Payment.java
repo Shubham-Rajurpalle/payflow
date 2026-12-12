@@ -42,6 +42,14 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Payment extends BaseEntity {
 
+	/**
+	 * The most one payment may be: 1,00,000 rupees. Written as rupees x 100 so the
+	 * number of zeros can be checked by eye; a bare 10000000 is one typo away from
+	 * being ten times too small or too large. A compile-time constant, so the same
+	 * value is used by the @Max on the request DTO.
+	 */
+	public static final long MAX_AMOUNT_PAISE = 1_00_000L * 100;
+
 	private static final Pattern ISO_4217 = Pattern.compile("[A-Z]{3}");
 
 	@ManyToOne(fetch = FetchType.LAZY, optional = false)
@@ -73,6 +81,18 @@ public class Payment extends BaseEntity {
 	@Column(name = "failure_reason", length = 255)
 	private String failureReason;
 
+	/** Total of all successful refunds. Never more than amountPaise (also a CHECK constraint). */
+	@Column(name = "amount_refunded_paise", nullable = false)
+	private long amountRefundedPaise;
+
+	// All we keep of the card. The full number and CVV pass through memory on their
+	// way to the bank and are never written anywhere.
+	@Column(name = "card_brand", length = 20)
+	private String cardBrand;
+
+	@Column(name = "card_last4", length = 4)
+	private String cardLast4;
+
 	// mappedBy: the foreign key lives in payment_status_history.payment_id; this
 	//   side is only a read view of it.
 	// cascade PERSIST: saving the payment also inserts any new history rows, in the
@@ -84,6 +104,11 @@ public class Payment extends BaseEntity {
 	private List<PaymentStatusHistory> history = new ArrayList<>();
 
 	public Payment(Merchant merchant, long amountPaise, String currency, String description) {
+		this(merchant, amountPaise, currency, description, null, null);
+	}
+
+	public Payment(Merchant merchant, long amountPaise, String currency, String description, String cardBrand,
+			String cardLast4) {
 		// The same rules exist as CHECK constraints in the database. Checking here
 		// too gives a clear error before any SQL runs; the constraints stay as the
 		// last line of defence against anything that bypasses this class.
@@ -93,6 +118,9 @@ public class Payment extends BaseEntity {
 		if (amountPaise <= 0) {
 			throw new ValidationException("amount must be greater than zero");
 		}
+		if (amountPaise > MAX_AMOUNT_PAISE) {
+			throw new ValidationException("amount must be at most " + MAX_AMOUNT_PAISE + " paise");
+		}
 		if (currency == null || !ISO_4217.matcher(currency).matches()) {
 			throw new ValidationException("currency must be a 3-letter upper-case ISO 4217 code");
 		}
@@ -100,6 +128,8 @@ public class Payment extends BaseEntity {
 		this.amountPaise = amountPaise;
 		this.currency = currency;
 		this.description = description;
+		this.cardBrand = cardBrand;
+		this.cardLast4 = cardLast4;
 		this.status = PaymentStatus.INITIATED;
 		history.add(new PaymentStatusHistory(this, null, PaymentStatus.INITIATED, "created"));
 	}
@@ -115,24 +145,74 @@ public class Payment extends BaseEntity {
 		this.acquirerRef = acquirerRef;
 	}
 
+	/** "We are about to ask the bank to take the money." Committed before the call is made. */
+	public void markCapturePending() {
+		transitionTo(PaymentStatus.CAPTURE_PENDING, null);
+	}
+
 	public void markCaptured() {
 		transitionTo(PaymentStatus.CAPTURED, null);
+	}
+
+	/** The bank said no to the capture. The authorization is untouched, so we are back at AUTHORIZED. */
+	public void markCaptureRefused(String reason) {
+		transitionTo(PaymentStatus.AUTHORIZED, reason);
+	}
+
+	public void markVoidPending() {
+		transitionTo(PaymentStatus.VOID_PENDING, null);
 	}
 
 	public void markVoided() {
 		transitionTo(PaymentStatus.VOIDED, null);
 	}
 
-	public void markRefundInitiated() {
-		transitionTo(PaymentStatus.REFUND_INITIATED, null);
+	public void markVoidRefused(String reason) {
+		transitionTo(PaymentStatus.AUTHORIZED, reason);
+	}
+
+	/** How much of the captured money has not been refunded yet. */
+	public long refundableAmountPaise() {
+		return amountPaise - amountRefundedPaise;
 	}
 
 	/**
-	 * @param partial true if part of the captured amount is still with the merchant
-	 *                after this refund. The amounts themselves are tracked from Phase 3.
+	 * "We are about to ask the bank to return this much." The amount is checked here,
+	 * inside the entity, so no caller can start a refund for more than is left.
 	 */
-	public void markRefunded(boolean partial) {
-		transitionTo(partial ? PaymentStatus.PARTIALLY_REFUNDED : PaymentStatus.REFUNDED, null);
+	public void markRefundInitiated(long refundPaise) {
+		// Check the state first: "this payment cannot be refunded (any more)" is a more
+		// useful answer than a complaint about the amount.
+		if (!status.canTransitionTo(PaymentStatus.REFUND_INITIATED)) {
+			throw new IllegalTransitionException("Payment " + getId(), status.name(),
+					PaymentStatus.REFUND_INITIATED.name());
+		}
+		if (refundPaise <= 0) {
+			throw new ValidationException("refund amount must be greater than zero");
+		}
+		if (refundPaise > refundableAmountPaise()) {
+			throw new ValidationException("refund_exceeds_captured_amount",
+					"refund of %d paise is more than the %d paise still refundable".formatted(refundPaise,
+							refundableAmountPaise()));
+		}
+		transitionTo(PaymentStatus.REFUND_INITIATED, null);
+	}
+
+	/** The bank confirmed a refund: add it to the total and move to REFUNDED or PARTIALLY_REFUNDED. */
+	public void applyRefund(long refundPaise) {
+		if (refundPaise <= 0 || refundPaise > refundableAmountPaise()) {
+			throw new ValidationException("refund_exceeds_captured_amount",
+					"refund of %d paise is more than the %d paise still refundable".formatted(refundPaise,
+							refundableAmountPaise()));
+		}
+		boolean everythingReturned = refundPaise == refundableAmountPaise();
+		transitionTo(everythingReturned ? PaymentStatus.REFUNDED : PaymentStatus.PARTIALLY_REFUNDED, null);
+		this.amountRefundedPaise += refundPaise;
+	}
+
+	/** The bank refused the refund: nothing changed, so go back to where the payment was before. */
+	public void markRefundRefused(String reason) {
+		transitionTo(amountRefundedPaise == 0 ? PaymentStatus.CAPTURED : PaymentStatus.PARTIALLY_REFUNDED, reason);
 	}
 
 	public void markFailed(String reason) {

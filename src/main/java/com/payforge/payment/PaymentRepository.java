@@ -1,11 +1,13 @@
 package com.payforge.payment;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-/** Pagination and row locks are added in Phases 3 to 5. */
+/** Row locks are added in Phase 5. */
 public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
 	/**
@@ -13,5 +15,24 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 	 * is no "load it, then remember to check the owner" step that someone could forget.
 	 */
 	Optional<Payment> findByIdAndMerchantId(UUID id, UUID merchantId);
+
+	/**
+	 * One page of a merchant's payments, newest first, for cursor ("keyset") pagination:
+	 *
+	 * <pre>
+	 * WHERE merchant_id = ? AND id &lt; ? ORDER BY id DESC LIMIT ?
+	 * </pre>
+	 *
+	 * "id &lt; the last id of the previous page" replaces OFFSET. The index
+	 * (merchant_id, id) jumps straight to that position, so page 5,000 costs the same as
+	 * page 1. OFFSET 100000 would read and throw away 100,000 rows first, and it also
+	 * skips or repeats rows when new payments arrive between two page requests.
+	 *
+	 * Limit is Spring Data's way to pass "LIMIT n" as a method argument.
+	 */
+	List<Payment> findByMerchantIdAndIdLessThanOrderByIdDesc(UUID merchantId, UUID before, Limit limit);
+
+	List<Payment> findByMerchantIdAndStatusAndIdLessThanOrderByIdDesc(UUID merchantId, PaymentStatus status,
+			UUID before, Limit limit);
 
 }
